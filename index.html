@@ -437,7 +437,11 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pc-top > div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .pc-card .pc-date{font-size:14px;font-weight:600;color:var(--sub);letter-spacing:0;white-space:nowrap}
 .pc-card .pc-amt{font-size:34px;font-weight:800;letter-spacing:-0.02em;line-height:1.05}
-.pc-top > .pc-btns{flex:none;flex-direction:column;align-items:stretch;gap:6px}
+.pc-top > .pc-btns{flex:none;flex-direction:row;align-items:center;align-self:flex-end;margin-bottom:6px}
+.pc-dline{display:flex;align-items:center;gap:8px;min-width:0}
+.pc-tune{flex:none;width:30px;height:30px;margin:-4px 0;border-radius:50%;border:0;background:var(--soft);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer}
+.pc-tune svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.pc-tune:active{transform:scale(.94)}
 .pc-addx{display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .pc-addx svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .pc-xline{margin-left:4px}
@@ -3120,6 +3124,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function nowPc(){ const a = activeList(), c = currentPc(), t = iso(today()); return c && a.includes(c) ? c : a.find(p => p.date > t) || null; }
   function nextPaydayAfterLast(){ const l = railList(); return l.length ? nextPayday(l[l.length - 1].date) : iso(today()); }
   const NOW_WORD = () => weeklyPay() ? "This week" : "Current check";
+  const TUNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h9M18 6.5h2M4 12h2M11 12h9M4 17.5h6M15 17.5h5"/><path d="M15.5 4v5M8.5 9.5v5M12.5 15v5"/></svg>';
   function whenLabel(p){
     const c = currentPc();
     if (c && p.id === c.id) return '<span class="now-pill">' + NOW_WORD() + '</span>';
@@ -3148,9 +3153,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const real = realItems(p), amt = pcFunds(p), planned = sum(real), paid = paidSum(real), sub = pcSub(p), c = plain ? null : currentPc();
     const cls = !c ? "" : p.id === c.id ? " is-now" : p.date < c.date ? " is-past" : "";
     return '<section class="pc-card' + cls + '" data-pc="' + p.id + '" aria-label="Paycheck ' + dayLabel(p.date) + '">' +
-      '<div class="pc-top"><div><span class="pc-date">' + dayLabel(p.date) + (plain ? "" : whenLabel(p)) + '</span><span class="pc-amt num">' + money(amt) + '</span></div>' +
-      '<div class="pc-btns"><button class="pc-adjust" data-act="editPc" data-id="' + p.id + '">Adjust check</button>' +
-      '<button class="pc-adjust pc-addx" data-act="addExtra" data-pc="' + p.id + '">' + PLUS + 'Add extra</button></div></div>' +
+      '<div class="pc-top"><div><span class="pc-dline"><span class="pc-date">' + dayLabel(p.date) + (plain ? "" : whenLabel(p)) + '</span>' +
+      '<button type="button" class="pc-tune" data-act="editPc" data-id="' + p.id + '" aria-label="Adjust check" title="Adjust check">' + TUNE + '</button></span><span class="pc-amt num">' + money(amt) + '</span></div>' +
+      '<div class="pc-btns"><button class="pc-adjust pc-addx" data-act="addExtra" data-pc="' + p.id + '">' + PLUS + 'Add extra</button></div></div>' +
       (sub ? '<span class="pc-sub">' + sub + '</span>' : "") + carryLine(p) + extraLine(p, !carryLine(p)) +
       (envDraw(p) > 0.004 ? '<span class="pc-sub">Includes ' + money(envDraw(p)) + ' from your savings envelopes</span>' : "") +
       pcSummary(amt, planned, paid) + '</section>';
