@@ -350,6 +350,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pc-line .k{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;letter-spacing:-0.02em}
 .pc-line .v{display:block;margin-top:2px;font-size:16px;font-weight:800;white-space:nowrap;letter-spacing:-0.01em}
 .pc-line.sm .v{font-size:14px}
+.pc-line .st-eb .v{font-size:20px;font-weight:900;letter-spacing:-0.02em;margin-top:0;line-height:22px}
+.pc-line.sm .st-eb .v{font-size:17px}
 .pc-line .v.good{color:var(--xbar)}
 .dot{display:inline-block;width:7px;height:7px;border-radius:4px;flex:none}
 .dot.p{background:var(--check)} .dot.u{background:var(--plan)} .dot.x{background:var(--xbar)}
@@ -446,6 +448,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pc-addx svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .pc-xline{margin-left:4px}
 .pc-carry + .pc-xline{margin-top:4px}
+.pc-xwrap{margin:2px 0 0}
+.pc-xhead{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.pc-xhead .xar{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.pc-xwrap.open .xar{transform:rotate(180deg)}
+.pc-xlist{display:none;margin:8px 0 2px}
+.pc-xwrap.open .pc-xlist{display:block}
+.pc-xlist .a.out{color:var(--red-ink, #c62828)}
 .ex-list{list-style:none;margin:0 0 10px;padding:0 14px;background:var(--soft);border-radius:16px}
 .ex-list li{border-top:1px solid var(--line)}
 .ex-list li:first-child{border-top:0}
@@ -3072,7 +3081,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const pct = v => Math.max(0, Math.min(100, v / total * 100)).toFixed(2) + "%";
     const vals = [paid, toPay, left, Math.abs(extra)];
     const small = vals.some(v => money(v).length >= 8);
-    const stat = (k, v, cls, dot) => '<div class="st"><span class="k">' + (dot ? '<i class="dot ' + dot + '"></i>' : "") + k + '</span>' +
+    const stat = (k, v, cls, dot) => '<div class="st' + (dot === "eb" ? " st-eb" : "") + '"><span class="k">' + (dot ? '<i class="dot ' + dot + '"></i>' : "") + k + '</span>' +
       '<span class="v num' + (cls ? " " + cls : "") + '">' + money(v) + '</span></div>';
     let h = '<div class="pc-line' + (small ? " sm" : "") + '">' +
       stat("Paid", paid, "", "p") +
@@ -3141,6 +3150,25 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const outTxt = cout <= 0.004 ? "" : '<b class="out">−' + money(cout) + (both ? " out" : " to " + (t1 ? dayLabel(t1.date) : "other checks")) + '</b>';
     return '<button type="button" class="pc-carry" data-act="carryIn" data-id="' + p.id + '" aria-label="Money moved between checks">' + money(pcAmount(p)) + ' check · ' + inTxt + (both ? " · " : "") + outTxt + '</button>';
   }
+  // one line under the total: "$1,220 check · +$965 extra (3)" with an arrow; open it to see each one
+  const xOpen = new Set();
+  function moneyLine(p){
+    const cin = carryIn(p), xs = extraList(p), outs = p.items.filter(i => i.carryTo), cout = sum(outs), xin = r2(cin + extraIn(p));
+    const n = (p.carry || []).length + xs.length;
+    if (xin <= 0.004 && cout <= 0.004) return "";
+    const open = xOpen.has(p.id);
+    const head = money(pcAmount(p)) + ' check' + (xin > 0.004 ? ' · <b class="in">+' + money(xin) + ' extra' + (n > 1 ? ' (' + n + ')' : '') + '</b>' : '') +
+      (cout > 0.004 ? ' · <b class="out">−' + money(cout) + ' to other checks</b>' : '');
+    const row = (act, attrs, name, sub, amt, neg) => '<li><button type="button" data-act="' + act + '"' + attrs + '><span class="n"><b>' + esc(name) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') +
+      '</span><span class="a num' + (neg ? ' out' : '') + '">' + (neg ? '−' : '+') + money(amt) + '</span>' + CHEV + '</button></li>';
+    let list = "";
+    for (const c of p.carry || []){ const f = findPc(c.from); list += row("carryIn", ' data-id="' + p.id + '"', "Left over from " + (f ? "the " + dayLabel(f.date) + " check" : "an earlier check"), "From an earlier check", c.amount); }
+    for (const x of xs) list += row("editExtra", ' data-pc="' + p.id + '" data-id="' + x.id + '"', exName(x), x.name ? srcName(x.src) : (x.src === "inc" ? "Extra income" : "No description"), x.amount);
+    for (const i of outs){ const t = findPc(i.carryTo); list += row("carryIn", ' data-id="' + p.id + '"', "Moved to " + (t ? "the " + dayLabel(t.date) + " check" : "another check"), i.name || "", +i.amount || 0, true); }
+    return '<div class="pc-xwrap' + (open ? ' open' : '') + '"><button type="button" class="pc-carry pc-xhead" data-act="xToggle" data-pc="' + p.id + '" aria-expanded="' + open + '">' + head +
+      '<svg class="xar" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+      '<ul class="ex-list pc-xlist">' + list + '</ul></div>';
+  }
   // "+$200 eBay sale" under the check's total; tap it to change or remove
   function extraLine(p, withCheck){
     const l = extraList(p); if (!l.length) return "";
@@ -3156,7 +3184,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       '<div class="pc-top"><div><span class="pc-dline"><span class="pc-date">' + dayLabel(p.date) + (plain ? "" : whenLabel(p)) + '</span>' +
       '<button type="button" class="pc-tune" data-act="editPc" data-id="' + p.id + '" aria-label="Adjust check" title="Adjust check">' + TUNE + '</button></span><span class="pc-amt num">' + money(amt) + '</span></div>' +
       '<div class="pc-btns"><button class="pc-adjust pc-addx" data-act="addExtra" data-pc="' + p.id + '">' + PLUS + 'Add extra</button></div></div>' +
-      (sub ? '<span class="pc-sub">' + sub + '</span>' : "") + carryLine(p) + extraLine(p, !carryLine(p)) +
+      (sub ? '<span class="pc-sub">' + sub + '</span>' : "") + moneyLine(p) +
       (envDraw(p) > 0.004 ? '<span class="pc-sub">Includes ' + money(envDraw(p)) + ' from your savings envelopes</span>' : "") +
       pcSummary(amt, planned, paid) + '</section>';
   }
@@ -3497,6 +3525,28 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       if (card) rail.scrollLeft = card.offsetLeft - (parseFloat(getComputedStyle(rail).paddingLeft) || 0); };
     railHold = Date.now() + 350; go(); requestAnimationFrame(go); setTimeout(go, 120);
   }
+  // swipe left/right anywhere on the Paychecks page to go to the next/previous check.
+  // Not on the cards (they scroll themselves) and not on item rows (swipe left there deletes).
+  (() => {
+    let sx = 0, sy = 0, st = 0, on = false;
+    document.addEventListener("touchstart", e => {
+      on = false; if (e.touches.length !== 1 || document.body.dataset.tab !== "pay") return;
+      const t = e.target;
+      if (!t.closest || !t.closest("#panePay") || t.closest("#pcRail, #pcItems li.row, input, select, textarea, dialog, .sw-open")) return;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); on = true;
+    }, {passive: true});
+    document.addEventListener("touchend", e => {
+      if (!on) return; on = false;
+      if (bd && bd.on) return;
+      const c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 700) return;
+      const rail = $("#pcRail"); if (!rail) return;
+      const cards = [...rail.children], k = cards.findIndex(c => c.dataset.pc === curSel()), n = cards[k + (dx < 0 ? 1 : -1)];
+      if (k < 0 || !n) return;
+      const pad = parseFloat(getComputedStyle(rail).paddingLeft) || 0;
+      rail.scrollTo({left: n.offsetLeft - pad, behavior: "smooth"});
+    }, {passive: true});
+  })();
   // when a swipe settles, show that check's items
   let railTimer = null;
   document.addEventListener("scroll", e => {
@@ -6414,8 +6464,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     else if (act === "vaultChip"){ const f = $("#sheetForm").elements.what; if (f){ f.value = b.dataset.v; document.querySelectorAll(".va-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false")); } }
     else if (act === "editPc") editPc(id);
     else if (act === "addExtra"){ const back = b.dataset.back ? () => extrasSheet(pcId) : null; extraSheet(pcId, null, back); }
-    else if (act === "editExtra") extraSheet(pcId, id, () => extrasSheet(pcId));
+    else if (act === "editExtra") extraSheet(pcId, id, b.closest(".pc-xlist") ? null : () => extrasSheet(pcId));
     else if (act === "extras") extrasSheet(pcId);
+    else if (act === "xToggle"){ const w = b.closest(".pc-xwrap"); const on = !xOpen.has(pcId); if (on) xOpen.add(pcId); else xOpen.delete(pcId); if (w){ w.classList.toggle("open", on); b.setAttribute("aria-expanded", on); } }
     else if (act === "editAcct") acctSheet();
     else if (act === "newPc") newPc();
     else if (act === "pickCat"){ const fn = catPending; closeSheet(); if (fn) fn(b.dataset.cat); }
