@@ -727,7 +727,12 @@ body[data-tab="home"] #paneHome, body[data-tab="pay"] #panePay, body[data-tab="e
 @keyframes bdGo{40%{transform:scale(1.18)}}
 /* each slide while dragging: the list swings out to one side and the next check's list swings in from the other,
    the card you land on pops, and a label at the top says which check you're on */
-.bd-dragging #pcItems{overflow-x:hidden;overflow-x:clip}   /* the sliding list never sticks out past the screen */
+.bd-dragging #pcItems{overflow-x:hidden;overflow-x:clip}
+.pc-slidebox{overflow-x:hidden;overflow-x:clip;margin:0 -20px;padding:0 20px}
+.pc-slide{position:relative;will-change:transform}
+.pc-ghost{position:absolute;top:0;width:100%;pointer-events:none}
+.pc-ghost.l{right:calc(100% + 24px)}
+.pc-ghost.r{left:calc(100% + 24px)}   /* the sliding list never sticks out past the screen */
 #pcItems.bd-out-l > *{animation:bdOutL .2s ease-in both}
 #pcItems.bd-out-r > *{animation:bdOutR .2s ease-in both}
 #pcItems.bd-in-l > *{animation:bdInL .32s cubic-bezier(.2,.8,.2,1) both}
@@ -3513,7 +3518,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const sel = curSel();
     h += '<div class="pc-rail" id="pcRail">' + doneCard() + activeList().map(p => pcCard(p)).join("") + addCard() + '</div>';
     h += '<div class="dots" id="pcDots">' + dotsHtml(sel) + '</div>';
-    h += '<div id="pcItems">' + itemsFor(sel) + '</div>';
+    h += '<div class="pc-slidebox"><div class="pc-slide" id="pcSlide"><div class="pc-ghost l" id="pcGhL" aria-hidden="true" inert></div><div id="pcItems">' + itemsFor(sel) + '</div><div class="pc-ghost r" id="pcGhR" aria-hidden="true" inert></div></div></div>';
     return h;
   }
   // after a redraw, put the cards back where they were
@@ -3532,14 +3537,15 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     document.addEventListener("touchstart", e => {
       on = false; if (e.touches.length !== 1 || document.body.dataset.tab !== "pay") return;
       const t = e.target;
-      if (!t.closest || !t.closest("#panePay") || t.closest("#pcRail, #pcItems li.row, input, select, textarea, dialog, .sw-open")) return;
+      const x0 = e.touches[0].clientX, edge = x0 < 28 || x0 > innerWidth - 28;
+      if (!t.closest || !t.closest("#panePay") || t.closest("#pcRail, input, select, textarea, dialog, .sw-open") || (!edge && t.closest("#pcItems li.row"))) return;
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); on = true;
     }, {passive: true});
     document.addEventListener("touchend", e => {
       if (!on) return; on = false;
       if (bd && bd.on) return;
       const c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 700) return;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
       const rail = $("#pcRail"); if (!rail) return;
       const cards = [...rail.children], k = cards.findIndex(c => c.dataset.pc === curSel()), n = cards[k + (dx < 0 ? 1 : -1)];
       if (k < 0 || !n) return;
@@ -3549,19 +3555,40 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   })();
   // when a swipe settles, show that check's items
   let railTimer = null;
+  // the To pay / Paid list slides along with the cards: the next and previous checks' lists sit just off each side
+  const LGAP = 24;
+  let ghFor = null;
+  function slideReset(){ const sl = $("#pcSlide"); if (sl) sl.style.transform = ""; ghFor = null; const l = $("#pcGhL"), r = $("#pcGhR"); if (l) l.innerHTML = ""; if (r) r.innerHTML = ""; }
+  function slideFollow(rail){
+    const sl = $("#pcSlide"), cards = [...rail.children], k = cards.findIndex(c => c.dataset.pc === curSel());
+    if (!sl || k < 0 || cards.length < 2) return;
+    const pad = parseFloat(getComputedStyle(rail).paddingLeft) || 0, c0 = cards[k];
+    const pitch = (cards[k + 1] || cards[k - 1]).offsetLeft - c0.offsetLeft;
+    let f = (rail.scrollLeft - (c0.offsetLeft - pad)) / Math.abs(pitch); f = Math.max(-1, Math.min(1, f));
+    if (Math.abs(f) < 0.002){ if (sl.style.transform) sl.style.transform = ""; return; }
+    if (ghFor !== curSel()){
+      ghFor = curSel();
+      const l = $("#pcGhL"), r = $("#pcGhR");
+      if (l) l.innerHTML = cards[k - 1] ? itemsFor(cards[k - 1].dataset.pc) : "";
+      if (r) r.innerHTML = cards[k + 1] ? itemsFor(cards[k + 1].dataset.pc) : "";
+    }
+    sl.style.transform = "translate3d(" + (-f * (sl.offsetWidth + LGAP)).toFixed(1) + "px,0,0)";
+  }
   document.addEventListener("scroll", e => {
     const rail = e.target;
     if (!rail || rail.id !== "pcRail") return;
-    if (Date.now() < railHold) return;   // that's the app putting the cards back, not a swipe
+    if (Date.now() < railHold){ slideReset(); return; }   // that's the app putting the cards back, not a swipe
+    slideFollow(rail);
     clearTimeout(railTimer);
     railTimer = setTimeout(() => {
       const pad = parseFloat(getComputedStyle(rail).paddingLeft) || 0;
       let best = null, bd = Infinity;
       for (const c of rail.children){ const d = Math.abs(c.offsetLeft - pad - rail.scrollLeft); if (d < bd){ bd = d; best = c; } }
-      if (!best || best.dataset.pc === curSel()) return;
+      if (!best || best.dataset.pc === curSel()){ slideFollow(rail); return; }
       selPc = best.dataset.pc; finView = selPc === "done" ? stackView() : null;
       bdParkIfDragging();
       const items = $("#pcItems"); if (items) items.innerHTML = itemsFor(selPc);
+      slideReset(); slideFollow(rail);
       const dots = $("#pcDots"); if (dots) dots.innerHTML = dotsHtml(selPc);
     }, 90);
   }, true);
@@ -6267,6 +6294,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const el = e.target.closest && e.target.closest(SW_ROWS);
     if (swOpenEl && swOpenEl !== el && !(e.target.closest && e.target.closest(".sw-del"))) swClose(swOpenEl);
     if (e.pointerType === "mouse" || readOnly || !el || el.closest("#bdHold")) return;
+    if (el.matches("#pcItems li.row") && (e.clientX < 28 || e.clientX > innerWidth - 28)) return;
     if (e.target.closest(".sw-del, .bd-grip, input, select, textarea")) return;
     if (el.matches("#pcItems li.row") && el.querySelector('.tent-bar')) return;   // auto rows have their own buttons
     sw = {el, sx: e.clientX, sy: e.clientY, pid: e.pointerId, on: false, base: el === swOpenEl ? -SW_OPEN : 0, d: 0, raf: 0};
