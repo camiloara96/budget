@@ -437,6 +437,30 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pc-top > div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .pc-card .pc-date{font-size:14px;font-weight:600;color:var(--sub);letter-spacing:0;white-space:nowrap}
 .pc-card .pc-amt{font-size:34px;font-weight:800;letter-spacing:-0.02em;line-height:1.05}
+.pc-top > .pc-btns{flex:none;flex-direction:column;align-items:stretch;gap:6px}
+.pc-addx{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.pc-addx svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.pc-xline{margin-left:4px}
+.pc-carry + .pc-xline{margin-top:4px}
+.ex-list{list-style:none;margin:0 0 10px;padding:0 14px;background:var(--soft);border-radius:16px}
+.ex-list li{border-top:1px solid var(--line)}
+.ex-list li:first-child{border-top:0}
+.ex-list button, .ex-moves li{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:11px 0;text-align:left;color:var(--ink)}
+.ex-list .n{flex:1;min-width:0;display:flex;flex-direction:column}
+.ex-list .n b{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-list .n small{font-size:12.5px;color:var(--muted)}
+.ex-list .a{font-weight:800;font-size:15px;white-space:nowrap}
+.ex-list .a.in, .ex-list button .a{color:var(--in-ink)}
+.ex-list .chev{width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2.4;flex:none}
+.ex-tot{display:flex;justify-content:space-between;margin:0 14px 14px;font-size:14px;color:var(--muted)}
+.ex-tot b{color:var(--in-ink);font-size:15px}
+#exHint.bad{color:var(--red-ink, #c62828);font-weight:600}
+.sv-acct{padding:0 14px 0 16px}
+.sv-acct .env-n small + small{margin-top:1px}
+.sv-acct .chev{width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2.4;flex:none}
+.sv-acct0 .soft-btn{display:block;margin-top:10px}
+.ex-add{display:inline-flex;align-items:center;gap:6px;color:var(--ink)}
+.ex-add svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .pc-adjust{flex:none;border:1px solid var(--edge);border-radius:16px;background:none;padding:6px 12px;font-size:13px;font-weight:700;color:var(--ink)}
 .pc-card .pc-sub{margin:-6px 0 0;font-size:12.5px;color:var(--muted)}
 .pc-card .pc-line{margin:0;display:flex;justify-content:space-between;gap:6px}
@@ -1362,7 +1386,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   // money carried in from earlier checks; it isn't income, so Analysis keeps using pcAmount
   const carryIn = p => (p.carry || []).reduce((a, c) => a + c.amount, 0);
   const carryOut = p => p.items.reduce((a, i) => a + (i.carryTo ? i.amount : 0), 0);
-  const pcFunds = p => pcAmount(p) + carryIn(p) - carryOut(p) + envDraw(p);
+  const pcFunds = p => pcAmount(p) + carryIn(p) - carryOut(p) + envDraw(p) + extraIn(p);
   const realItems = p => p.items.filter(i => !i.carryTo);
   function refreshAmounts(){ const t = iso(today()); for (const p of state.paychecks) if (p.hours && p.date >= t) p.amount = budgetAmt(payCalc(p.hours, state.settings)); }
   const fmtH = n => String(Math.round(n * 100) / 100);
@@ -1485,6 +1509,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const paychecks = arr(d.paychecks).map(p => ({id: str(p && p.id) || uid(), date: str(p && p.date), amount: num(p && p.amount), hours: hrs(p && p.hours), hoursSet: !!(p && p.hoursSet),
       items: arr(p && p.items).map(item).filter(i => i.name.trim().toLowerCase() !== "extra"),
       carry: arr(p && p.carry).map(c => ({id: str(c && c.id), from: str(c && c.from), amount: Math.round(num(c && c.amount) * 100) / 100})).filter(c => c.id && c.amount > 0)}));
+    // extra money added on top of a check: extra income ("inc"), from the savings account ("sav"), or from an envelope (its id)
+    arr(d.paychecks).forEach((p, k) => {
+      const ex = arr(p && p.extra).filter(x => x && typeof x === "object" && num(x.amount) > 0).slice(0, 50)
+        .map(x => ({id: str(x.id) || uid(), name: str(x.name).slice(0, 60), amount: Math.round(num(x.amount) * 100) / 100, src: str(x.src) || "inc"}));
+      if (ex.length) paychecks[k].extra = ex;
+    });
     // money carried between checks is two halves (a row on the check it left, an amount on the one it went to): drop a half whose other half is gone
     { const byId = {}; for (const p of paychecks) byId[p.id] = p;
       for (const p of paychecks) p.items = p.items.filter(it => !it.carryTo || (byId[it.carryTo] && byId[it.carryTo].carry.some(c => c.id === it.cid && c.from === p.id)));
@@ -1501,7 +1531,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       people[k.slice(0, 128)] = Object.assign({}, pp, {email: str(pp.email), notify: normNotify(pp.notify)});
     }
     const out = {};   // keep anything a newer version stored
-    for (const k of Object.keys(d)) if (!["settings","paychecks","payments","recurring","wishlist","people","debts","funds"].includes(k)) out[k] = d[k];
+    for (const k of Object.keys(d)) if (!["settings","paychecks","payments","recurring","wishlist","people","debts","funds","savAcct"].includes(k)) out[k] = d[k];
     const debts = arr(d.debts).map(x => { x = x && typeof x === "object" ? x : {};
       const kind = ["card","mortgage","car","personal","student","medical","other"].includes(x.kind) ? x.kind : "other", bal = Math.max(0, num(x.balance));
       return {id: str(x.id) || uid(), name: str(x.name), kind, balance: bal, asOf: isoOr(x.asOf) || iso(t0), start: Math.max(bal, num(x.start)),
@@ -1521,6 +1551,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
           auto: a && (a.kind === "pct" || a.kind === "amt") && num(a.v) > 0 ? {kind: a.kind, v: Math.round(num(a.v) * 100) / 100, src: a.src === "dep" ? "dep" : "move", from: isoOr(a.from)} : null,
           skip: arr(f.skip).map(str).filter(Boolean).slice(-200)};
       }),
+      ...(d.savAcct && typeof d.savAcct === "object" ? {savAcct: {bal: Math.round(num(d.savAcct.bal) * 100) / 100, from: isoOr(d.savAcct.from) || iso(t0)}} : {}),
       wishlist: arr(d.wishlist).map(w => ({id: str(w && w.id) || uid(), name: str(w && w.name), cost: num(w && w.cost),
         kind: w && w.kind === "big" ? "big" : "small", target: str(w && w.target), saved: num(w && w.saved), done: !!(w && w.done), cat: cat(w && w.cat)}))
     });
@@ -1634,6 +1665,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function keepLinks(d){
     if (!currentUid || !d || !(Number(d.v2rev) > 0) || revOf(d) !== Number(d.v2rev)) return;
     const map = {}; for (const it of linkRows(d)) if (it && it.id && V2F.some(f => it[f] !== undefined)){ const o = {}; for (const f of V2F) if (it[f] !== undefined) o[f] = it[f]; map[it.id] = o; }
+    for (const p of d.paychecks || []) if (p && p.id && p.extra && p.extra.length) map["pc:" + p.id] = {extra: p.extra};
     lsSet(linksKey(), JSON.stringify({rev: revOf(d), map}));
   }
   function healOld(d, raw){
@@ -1649,6 +1681,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       if (!was || V2F.some(f => it[f] !== undefined)) continue;
       Object.assign(it, was); n++;
     }
+    for (const p of out.paychecks || []){ const was = k.map["pc:" + p.id]; if (was && !(p.extra && p.extra.length)){ p.extra = plain(was.extra); n++; } }
     return n ? out : null;
   }
 
@@ -2281,7 +2314,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const by = {}, out = {checks: 0, income: 0, spent: 0, paid: 0, saved: 0, uncat: [], by};
     for (const p of state.paychecks){
       if (p.date < rg.from || p.date > rg.to) continue;
-      out.checks++; out.income += pcAmount(p);
+      out.checks++; out.income += pcAmount(p) + extraInc(p);
       for (const it of p.items){
         if (it.carryTo) continue;
         const c = it.cat || "";
@@ -2680,7 +2713,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function dropDupChecks(){
     if (readOnly) return false;
     const near = (a, b) => Math.abs(parseISO(a) - parseISO(b)) <= 2 * 864e5;
-    const bare = p => /^pc-/.test(p.id) && !p.hoursSet && !p.items.length && !(p.carry || []).length;
+    const bare = p => /^pc-/.test(p.id) && !p.hoursSet && !p.items.length && !(p.carry || []).length && !(p.extra || []).length;
     const n0 = state.paychecks.length;
     state.paychecks = state.paychecks.filter(p => !(bare(p) && state.paychecks.some(q => q !== p && !bare(q) && near(q.date, p.date))));
     return state.paychecks.length !== n0;
@@ -3103,13 +3136,22 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const outTxt = cout <= 0.004 ? "" : '<b class="out">−' + money(cout) + (both ? " out" : " to " + (t1 ? dayLabel(t1.date) : "other checks")) + '</b>';
     return '<button type="button" class="pc-carry" data-act="carryIn" data-id="' + p.id + '" aria-label="Money moved between checks">' + money(pcAmount(p)) + ' check · ' + inTxt + (both ? " · " : "") + outTxt + '</button>';
   }
+  // "+$200 eBay sale" under the check's total; tap it to change or remove
+  function extraLine(p, withCheck){
+    const l = extraList(p); if (!l.length) return "";
+    const one = l.length === 1 ? l[0] : null;
+    const what = one ? (one.name || (one.src === "inc" ? "extra" : "from " + srcName(one.src))) : "extra (" + l.length + ")";
+    return '<button type="button" class="pc-carry pc-xline" data-act="extras" data-pc="' + p.id + '" aria-label="Extra money on this check">' +
+      (withCheck ? money(pcAmount(p)) + ' check · ' : "") + '<b class="in">+' + money(extraIn(p)) + ' ' + esc(what) + '</b></button>';
+  }
   function pcCard(p, plain){
     const real = realItems(p), amt = pcFunds(p), planned = sum(real), paid = paidSum(real), sub = pcSub(p), c = plain ? null : currentPc();
     const cls = !c ? "" : p.id === c.id ? " is-now" : p.date < c.date ? " is-past" : "";
     return '<section class="pc-card' + cls + '" data-pc="' + p.id + '" aria-label="Paycheck ' + dayLabel(p.date) + '">' +
       '<div class="pc-top"><div><span class="pc-date">' + dayLabel(p.date) + (plain ? "" : whenLabel(p)) + '</span><span class="pc-amt num">' + money(amt) + '</span></div>' +
-      '<button class="pc-adjust" data-act="editPc" data-id="' + p.id + '">Adjust check</button></div>' +
-      (sub ? '<span class="pc-sub">' + sub + '</span>' : "") + carryLine(p) +
+      '<div class="pc-btns"><button class="pc-adjust" data-act="editPc" data-id="' + p.id + '">Adjust check</button>' +
+      '<button class="pc-adjust pc-addx" data-act="addExtra" data-pc="' + p.id + '">' + PLUS + 'Add extra</button></div></div>' +
+      (sub ? '<span class="pc-sub">' + sub + '</span>' : "") + carryLine(p) + extraLine(p, !carryLine(p)) +
       (envDraw(p) > 0.004 ? '<span class="pc-sub">Includes ' + money(envDraw(p)) + ' from your savings envelopes</span>' : "") +
       pcSummary(amt, planned, paid) + '</section>';
   }
@@ -3143,7 +3185,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   const shortDate = s => Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10));
   function doneCard(){
     const f = finishedList(); if (!f.length) return "";
-    const earned = f.reduce((a, p) => a + pcAmount(p), 0), spent = f.reduce((a, p) => a + sum(realItems(p)), 0);
+    const earned = f.reduce((a, p) => a + pcAmount(p) + extraInc(p), 0), spent = f.reduce((a, p) => a + sum(realItems(p)), 0);
     const left = f.reduce((a, p) => a + Math.max(0, unassigned(p)), 0), waiting = f.filter(p => unassigned(p) > 0.004).length;
     const n = f.length;
     const cards = f.map((p, k) => {
@@ -5372,6 +5414,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     bag: SV("M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"),
     box: SV("M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"),
     carry: SV("M5 12h14M13 6l6 6-6 6"),
+    bank: SV("M3 10 12 4.5l9 5.5M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"),
     clock: SV("M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"),
     user: SV("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0"),
     check: SV("M5 12.5l4.5 4.5L19 7.5")
@@ -5396,6 +5439,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     next: "Your next payday and about what it should bring in. It's an estimate until you enter your hours.",
     coming: "Bills and payments due soon. The red ones aren't on a paycheck yet.",
     savings: "All the money in your fund and goal envelopes.",
+    acct: "Your main savings account. Set what's in it once. The app adds your paycheck's savings split every payday and takes out money you move to a check with Add extra. Envelopes your paycheck fills by itself are part of this money.",
     debt: "What you still owe on your cards and loans, and how much of it you've paid off since you added them.",
     ana: "What went out this month, from the items on your paychecks. Money you saved isn't counted as spending.",
     fund: "Money you keep, like an emergency fund. Give it a target, or just let it grow.",
@@ -5525,7 +5569,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   // money put in from paychecks (rows ticked as paid), and money taken out to spend
   function envIn(id){ let a = 0; for (const p of state.paychecks) for (const i of p.items) if (i.env === id && i.paid) a += +i.amount || 0; return r2(a); }
   function envOut(id){ let a = 0; for (const p of state.paychecks) for (const i of p.items) if (i.envFrom === id) a += +i.envAmt || 0; return r2(a); }
-  const fundTotal = f => r2((+f.saved || 0) + envIn(f.id) - envOut(f.id) + fundDeposits(f));
+  const fundTotal = f => r2((+f.saved || 0) + envIn(f.id) - envOut(f.id) - extraOut(f.id) + fundDeposits(f));
   // take-home before it's split between accounts
   function pcNet(p){
     if (p.hours && (p.date >= iso(today()) || !p.amount)) return payCalc(p.hours, state.settings).net;
@@ -5574,8 +5618,38 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     return () => { for (const [p, i] of gone) if (!p.items.includes(i)) p.items.push(i); };
   }
   const autoText = a => !a ? "" : (a.kind === "pct" ? a.v + "%" : money(a.v)) + (a.src === "dep" ? " of every paycheck, sent there automatically" : " from every paycheck");
-  const goalTotal = w => r2((+w.saved || 0) + envIn(w.id) - envOut(w.id));
+  const goalTotal = w => r2((+w.saved || 0) + envIn(w.id) - envOut(w.id) - extraOut(w.id));
   const envDraw = p => p.items.reduce((a, i) => a + (i.envFrom ? (+i.envAmt || 0) : 0), 0);
+  // extra money on a check (Add extra): extra income, or taken out of the savings account or an envelope
+  const extraList = p => p.extra || [];
+  const extraIn = p => r2(extraList(p).reduce((a, x) => a + (+x.amount || 0), 0));
+  const extraInc = p => r2(extraList(p).reduce((a, x) => a + (x.src === "inc" ? +x.amount || 0 : 0), 0));
+  function extraOut(src){ let a = 0; for (const p of state.paychecks) for (const x of extraList(p)) if (x.src === src) a += +x.amount || 0; return r2(a); }
+  // the main savings account: a balance you set, plus the paycheck's savings split each payday, minus what you take out
+  const acctName = () => { const n = String(state.settings.n3 || "").trim(); return !n || /^savings$/i.test(n) ? "Savings account" : n; };
+  const savSplit = p => { const v = pos(state.settings.p3); return v > 0 ? r2(pcNet(p) * v / 100) : 0; };
+  function acctTotal(){
+    const a = state.savAcct; if (!a) return 0;
+    const t = iso(today()); let v = +a.bal || 0;
+    for (const p of state.paychecks) if (p.date > a.from && p.date <= t) v += savSplit(p);
+    return r2(v - extraOut("sav"));
+  }
+  function acctMoves(){
+    const a = state.savAcct, t = iso(today()), out = [];
+    for (const p of state.paychecks){
+      if (a && p.date > a.from && p.date <= t){ const v = savSplit(p); if (v > 0) out.push({date: p.date, amt: v, what: "Split from the " + dayLabel(p.date) + " check"}); }
+      for (const x of extraList(p)) if (x.src === "sav") out.push({date: p.date, amt: -x.amount, what: x.name ? x.name + " · to the " + dayLabel(p.date) + " check" : "To the " + dayLabel(p.date) + " check"});
+    }
+    return out.sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
+  }
+  const srcName = src => src === "inc" ? "Extra income" : src === "sav" ? acctName() : (envById(src) ? envById(src).name : "An envelope you deleted");
+  const exName = x => x.name || (x.src === "inc" ? "Extra income" : "From " + srcName(x.src));
+  // what's in a source right now, with this extra put back when you're editing it
+  function srcLeft(src, x){
+    const back = x && x.src === src ? +x.amount || 0 : 0;
+    if (src === "sav") return state.savAcct ? r2(acctTotal() + back) : null;
+    const e = envById(src); return e ? r2(e.total + back) : null;
+  }
   function envById(id){ const f = (state.funds || []).find(x => x.id === id); if (f) return {e: f, fund: true, name: f.name, total: fundTotal(f)}; const w = state.wishlist.find(x => x.id === id); return w ? {e: w, fund: false, name: w.name, total: goalTotal(w)} : null; }
   function fundIco(name){
     const n = String(name || "").toLowerCase();
@@ -5605,6 +5679,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   const svHead = (t, sub, info, act, add) => '<div class="sv-head"><div class="tt"><h2>' + t + ' ' + infoI(info, "What are " + t.toLowerCase() + "?") + '</h2><small>' + sub + '</small></div>' +
     (act ? '<button type="button" class="sv-add" data-act="' + act + '">' + add + '</button>' : "") + '</div>';
   function spendingList(){ const out = []; for (const p of railList()) for (const i of p.items) if (i.vault && !i.paid && !i.carryTo) out.push({p, i}); return out; }
+  function acctCard(){
+    const a = state.savAcct, S = state.settings, split = pos(S.p3);
+    let h = svHead("Savings account", "your main savings", "acct", "", "");
+    if (!a) return h + '<div class="sv-empty sv-acct0"><b>' + esc(acctName()) + '</b>Enter what\'s in it now and the app keeps it up to date' +
+      (split ? ': your ' + split + '% split adds to it every payday.' : '.') + '<button type="button" class="soft-btn" data-act="editAcct">Set the balance</button></div>';
+    const deps = (state.funds || []).filter(f => f.auto && f.auto.src === "dep"), inEnv = r2(deps.reduce((s, f) => s + fundTotal(f), 0));
+    const sub = (split ? '<small>' + split + '% of every paycheck goes in</small>' : '<small>Nothing goes in by itself</small>') +
+      (deps.length && inEnv > 0.004 ? '<small>Includes ' + money(inEnv) + ' in ' + (deps.length === 1 ? esc(deps[0].name) : deps.length + " envelopes") + '</small>' : "");
+    return h + '<div class="sv-list sv-acct"><div class="env-top"><button type="button" class="env-hit" data-act="editAcct">' + envIco("bank", "#0A84FF") +
+      '<span class="env-n"><b>' + esc(acctName()) + '</b>' + sub + '</span><span class="env-a num">' + money(acctTotal()) + '</span>' + CHEV + '</button></div></div>';
+  }
   function renderSavings(){
     const funds = state.funds || [], goals = goalsList(), n = funds.length + goals.length;
     const total = r2(funds.reduce((a, f) => a + fundTotal(f), 0) + goals.reduce((a, w) => a + goalTotal(w), 0));
@@ -5613,6 +5698,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const perWeek = goals.reduce((a, w) => a + wishPerCheck(w), 0), next = nextChk();
     if (perWeek > 0.004 && next) h += '<div class="sv-aside"><span>Set aside <strong class="num">' + money(Math.ceil(perWeek)) + '</strong> ' + (weeklyPay() ? "a week" : "each paycheck") +
       ' to reach your dated goals on time.</span><button type="button" data-act="fundGoals">Add to ' + dayLabel(next.date) + '</button></div>';
+    h += acctCard();
     h += svHead("Fund envelopes", "money you keep", "fund", "newFund", "+ New fund");
     h += funds.length ? '<ul class="sv-list" data-ro="fund">' + funds.map(fundRow).join("") + '</ul>'
       : '<div class="sv-empty"><b>No funds yet</b>An emergency fund is a good first one.</div>';
@@ -5673,13 +5759,97 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
           x.auto = na;
         }
         x.name = name; x.target = Math.max(0, toNum(fd.get("target")));
-        x.saved = r2(toNum(fd.get("now")) - envIn(x.id) + envOut(x.id) - fundDeposits(x));
+        x.saved = r2(toNum(fd.get("now")) - envIn(x.id) + envOut(x.id) + extraOut(x.id) - fundDeposits(x));
         if (!f){ state.funds = state.funds || []; state.funds.push(x); }
         if (done) done(x);
       },
       onDelete: f ? () => { dropAutoRows(f); state.funds = state.funds.filter(x => x !== f); } : null
     });
     sheetCfg.onInput();
+  }
+  // Add extra: money that came in on top of a check, from extra income, the savings account or an envelope
+  function extraSheet(pcId, xid, back){
+    const p = findPc(pcId); if (!p) return;
+    const x = xid ? extraList(p).find(e => e.id === xid) : null; if (xid && !x) return;
+    const left = src => srcLeft(src, x);
+    const envs = [...(state.funds || []).map(f => [f.id, f.name]), ...goalsList().map(w => [w.id, w.name])];
+    const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(l) + '</option>';
+    const cur = x ? x.src : "inc", known = cur === "inc" || cur === "sav" || envs.some(e => e[0] === cur);
+    const sel = '<select name="src">' + opt("inc", "Extra income", cur) +
+      '<optgroup label="Savings">' + opt("sav", acctName() + (state.savAcct ? " · " + money(left("sav")) : ""), cur) + '</optgroup>' +
+      (envs.length ? '<optgroup label="Envelopes">' + envs.map(([id, n]) => opt(id, n + " · " + money(left(id)), cur)).join("") + '</optgroup>' : "") +
+      (known ? "" : opt(cur, "An envelope you deleted", cur)) + '</select>';
+    openSheet({
+      title: x ? "Edit extra" : "Add extra", focus: x ? "" : "amount", back,
+      body: '<p class="hint" style="margin:-8px 0 12px">Money on top of the ' + dayLabel(p.date) + ' check. It adds to what this check has to work with.</p>' +
+        field("Where's it from?", sel) +
+        '<div id="exAcct" hidden>' + field("How much is in " + esc(acctName()) + " now?", '<input name="acctNow" inputmode="decimal" autocomplete="off" placeholder="$0">') +
+          '<p class="hint" style="margin:-4px 0 10px">Just once. After this the app keeps it up to date.</p></div>' +
+        field("Description", '<input name="name" maxlength="60" autocomplete="off" value="' + esc(x ? x.name : "") + '">') +
+        field("Amount", '<input name="amount" inputmode="decimal" autocomplete="off" value="' + (x ? x.amount.toFixed(2) : "") + '" placeholder="$0">') +
+        '<p class="hint" id="exHint" style="margin:2px 0 0"></p>',
+      onInput: () => {
+        const fm = $("#sheetForm").elements, src = fm.src.value, amt = r2(toNum(fm.amount.value)), setup = src === "sav" && !state.savAcct;
+        showIf("#exAcct", setup);
+        fm.name.placeholder = src === "inc" ? "Like eBay sale, tips, a refund" : "What it's for (optional)";
+        const h = $("#exHint"); h.classList.remove("bad");
+        if (src === "inc"){ h.textContent = "Counts as income for this check."; return; }
+        const have = setup ? (fm.acctNow.value.trim() ? r2(toNum(fm.acctNow.value)) : null) : left(src);
+        if (have === null){ h.textContent = src === "sav" ? "" : "Taken out of that envelope."; return; }
+        const nm = srcName(src);
+        if (amt > have + 0.004){ h.textContent = "That's more than the " + money(have) + " in " + nm + ". It would go below zero."; h.classList.add("bad"); }
+        else h.textContent = amt > 0 ? nm + " will have " + money(r2(have - amt)) + " left." : nm + " has " + money(have) + ".";
+      },
+      onSave: fd => {
+        const src = String(fd.get("src") || "inc"), amount = r2(toNum(fd.get("amount")));
+        if (!(amount > 0)){ setStatus("Enter an amount"); return false; }
+        if (src === "sav" && !state.savAcct){
+          const raw = String(fd.get("acctNow") || "").trim(); if (!raw){ setStatus("Enter how much is in " + acctName() + " now"); return false; }
+          state.savAcct = {bal: r2(toNum(raw) + extraOut("sav") - (x && x.src === "sav" ? x.amount : 0)), from: iso(today())};
+        }
+        const name = String(fd.get("name") || "").trim().slice(0, 60), ex0 = plain(p.extra), acct0 = plain(state.savAcct);
+        if (x) Object.assign(x, {src, name, amount});
+        else p.extra = extraList(p).concat({id: uid(), name, amount, src});
+        toast(x ? "Extra updated" : "+" + money(amount) + " added to the " + dayLabel(p.date) + " check", () => {
+          if (ex0) p.extra = ex0; else delete p.extra;
+          if (acct0) state.savAcct = acct0; else delete state.savAcct;
+          render();
+        });
+      },
+      onDelete: x ? () => { p.extra = extraList(p).filter(e => e !== x); if (!p.extra.length) delete p.extra; } : null
+    });
+    sheetCfg.onInput();
+  }
+  // more than one extra on a check: a list to pick from
+  function extrasSheet(pcId){
+    const p = findPc(pcId); if (!p) return; const l = extraList(p);
+    if (!l.length) return extraSheet(pcId, null);
+    if (l.length === 1) return extraSheet(pcId, l[0].id);
+    openSheet({
+      title: "Extra on " + dayLabel(p.date), noSave: true, cancelText: "Done",
+      body: '<ul class="ex-list">' + l.map(x => '<li><button type="button" data-act="editExtra" data-pc="' + p.id + '" data-id="' + x.id + '"><span class="n"><b>' + esc(exName(x)) + '</b><small>' +
+          esc(x.name ? srcName(x.src) : "No description") + '</small></span><span class="a num">+' + money(x.amount) + '</span>' + CHEV + '</button></li>').join("") + '</ul>' +
+        '<p class="ex-tot"><span>Total</span><b class="num">+' + money(extraIn(p)) + '</b></p>' +
+        '<button type="button" class="soft-btn ex-add" data-act="addExtra" data-pc="' + p.id + '" data-back="1">' + PLUS + 'Add another</button>'
+    });
+  }
+  // the savings account card's sheet: set the balance, see what went in and out
+  function acctSheet(){
+    const a = state.savAcct, S = state.settings, mv = acctMoves().slice(0, 8);
+    openSheet({
+      title: acctName(), focus: a ? "" : "now",
+      body: '<p class="hint" style="margin:-8px 0 12px">Your main savings account. ' + (pos(S.p3) ? "Your " + pos(S.p3) + "% split goes in every payday, and money" : "Money") + " you move to a paycheck with Add extra comes out.</p>" +
+        field("Balance now", '<input name="now" inputmode="decimal" autocomplete="off" value="' + (a ? acctTotal().toFixed(2) : "") + '" placeholder="$0">') +
+        (pos(S.p3) ? "" : '<p class="hint" style="margin:-4px 0 10px">No savings split is set up, so nothing goes in by itself. You can add one in Profile, under your pay.</p>') +
+        (mv.length ? '<p class="lbl" style="margin:14px 0 6px">Recent</p><ul class="ex-list ex-moves">' + mv.map(m => '<li><span class="n"><b>' + esc(m.what) + '</b><small>' + dayLabel(m.date) + '</small></span><span class="a num' + (m.amt > 0 ? " in" : "") + '">' +
+          (m.amt > 0 ? "+" : "−") + money(Math.abs(m.amt)) + '</span></li>').join("") + '</ul>' : ""),
+      onSave: fd => {
+        const raw = String(fd.get("now") || "").trim(); if (!raw){ setStatus("Enter the balance"); return false; }
+        // from today on: what you entered is the balance, later paydays add to it
+        state.savAcct = {bal: r2(toNum(raw) + extraOut("sav")), from: iso(today())};
+      },
+      onDelete: a ? () => { delete state.savAcct; } : null
+    });
   }
   function editGoal(id, done, back){
     const w = id ? state.wishlist.find(x => x.id === id) : null; if (id && !w) return;
@@ -5697,7 +5867,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         const x = w || {id: uid(), name: "", cost: 0, kind: "small", target: "", saved: 0, done: false, cat: ""};
         x.name = name; x.cost = Math.max(0, toNum(fd.get("cost"))); x.target = String(fd.get("target") || "");
         x.kind = x.target ? "big" : "small"; x.cat = catFrom(fd, x.cat || "");
-        x.saved = r2(toNum(fd.get("now")) - envIn(x.id) + envOut(x.id));
+        x.saved = r2(toNum(fd.get("now")) - envIn(x.id) + envOut(x.id) + extraOut(x.id));
         if (!w) state.wishlist.push(x);
         if (done) done(x);
       },
@@ -6238,6 +6408,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     else if (act === "vaultEnd"){ const pc = findPc(pcId), it = pc && pc.items.find(i => i.id === id); if (it && it.vault) vaultEnd(pc, it, b.dataset.mode); }
     else if (act === "vaultChip"){ const f = $("#sheetForm").elements.what; if (f){ f.value = b.dataset.v; document.querySelectorAll(".va-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false")); } }
     else if (act === "editPc") editPc(id);
+    else if (act === "addExtra"){ const back = b.dataset.back ? () => extrasSheet(pcId) : null; extraSheet(pcId, null, back); }
+    else if (act === "editExtra") extraSheet(pcId, id, () => extrasSheet(pcId));
+    else if (act === "extras") extrasSheet(pcId);
+    else if (act === "editAcct") acctSheet();
     else if (act === "newPc") newPc();
     else if (act === "pickCat"){ const fn = catPending; closeSheet(); if (fn) fn(b.dataset.cat); }
     else if (act === "newCat"){
