@@ -120,6 +120,10 @@ details.pc .items,details.pc .old-foot{padding:0 16px 8px}
 
 dialog{margin:auto auto 0;width:100%;max-width:560px;border:0;border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--ink);max-height:90vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.4)}
+#sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#sheet::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:-10px auto 12px}
+#sheet.kb::before{display:none}
+html.sheet-open, html.sheet-open body, html.sheet-open .pane{overflow:hidden !important;overscroll-behavior:none}
 dialog.kb{padding-bottom:14px;border-radius:22px}
 dialog h2{margin:0 0 14px;font-size:20px;font-weight:800}
 .field{display:block;margin-bottom:12px}
@@ -4125,6 +4129,50 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     fitSheet();
   }
   function closeSheet(){ sheetCfg = null; catPending = null; mvPending = null; if (sheet.open) sheet.close(); fitSheet(); }
+  // while a pop-up is open the page behind it stays put, and the pop-up scrolls on its own.
+  // Pull it down from the top to close it.
+  new MutationObserver(() => document.documentElement.classList.toggle("sheet-open", sheet.open)).observe(sheet, {attributes: true, attributeFilter: ["open"]});
+  (() => {
+    let d = null;
+    const canScroll = () => sheet.scrollHeight > sheet.clientHeight + 1;
+    document.addEventListener("touchstart", e => {
+      d = null; if (!sheet.open || e.touches.length !== 1) return;
+      const t = e.target, inside = sheet.contains(t);
+      d = {y0: e.touches[0].clientY, inside, top0: sheet.scrollTop, pull: false, dy: 0, pts: [],
+           skip: inside && t.closest && t.closest("select, input[type=range], .bd-grip")};
+    }, {passive: true});
+    document.addEventListener("touchmove", e => {
+      if (!d || !sheet.open) return;
+      const y = e.touches[0].clientY, dy = y - d.y0;
+      if (!d.inside){ if (e.cancelable) e.preventDefault(); return; }       // the page behind never scrolls
+      if (!d.pull && !d.skip && dy > 6 && sheet.scrollTop <= 0 && d.top0 <= 0) d.pull = true;
+      if (d.pull){
+        if (e.cancelable) e.preventDefault();
+        d.dy = Math.max(0, dy); d.pts.push([e.timeStamp, y]); if (d.pts.length > 5) d.pts.shift();
+        sheet.style.transition = "none"; sheet.style.transform = "translateY(" + d.dy + "px)";
+        return;
+      }
+      // at the top or bottom of the pop-up, don't let the swipe carry over to the page
+      const atTop = sheet.scrollTop <= 0 && dy > 0, atEnd = sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 1 && dy < 0;
+      if (e.cancelable && (!canScroll() || atTop || atEnd)) e.preventDefault();
+    }, {passive: false});
+    const end = () => {
+      if (!d || !d.pull){ d = null; return; }
+      const p = d.pts, v = p.length > 1 ? (p[p.length - 1][1] - p[0][1]) / Math.max(1, p[p.length - 1][0] - p[0][0]) : 0;
+      const close = d.dy > Math.min(140, sheet.offsetHeight * 0.3) || v > 0.6;
+      sheet.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)";
+      if (close){
+        sheet.style.transform = "translateY(" + sheet.offsetHeight + "px)";
+        setTimeout(() => { sheet.style.transition = "none"; sheet.style.transform = ""; if (sheet.open) closeSheet(); }, 200);
+      } else {
+        sheet.style.transform = "";
+        setTimeout(() => { sheet.style.transition = ""; }, 240);
+      }
+      d = null;
+    };
+    document.addEventListener("touchend", end, {passive: true});
+    document.addEventListener("touchcancel", end, {passive: true});
+  })();
   // iPhone: the keyboard covers the page instead of shrinking it, so a sheet that gets shorter while you type
   // (fewer suggestions) would slide down behind it. Sit the sheet right on top of the keyboard instead.
   const vv = window.visualViewport;
