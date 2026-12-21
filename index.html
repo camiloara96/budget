@@ -258,9 +258,9 @@ div.banner{cursor:default}
 .xbtn{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;color:var(--muted)}
 .xbtn:hover{background:var(--soft)}
 .xbtn svg{width:14px;height:14px;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;fill:none}
-.addcard{background:var(--surface);border:1.5px dashed var(--line);border-radius:14px;padding:4px 12px 6px;margin-bottom:8px}
+.addcard{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:6px 16px 8px;margin-bottom:14px}
 .addcard .add{border-top:0;margin:0}
-.add input[name="day"]{width:64px}
+.add input[name="day"]{width:132px}
 .buy-sum{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:15px}
 .buy-sum button{flex:none;border:0;background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;align-items:center;gap:14px;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:10px 10px 10px 16px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:15px}
@@ -404,7 +404,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 /* ===== Midnight design: black, emerald for what's paid, white chrome ===== */
 .pc{background:var(--surface);border:0;border-radius:22px}
 .xcard{border:0;border-radius:20px}
-.addcard{border-color:var(--edge);border-radius:20px}
+.addcard{border:0;border-radius:22px}
 .set-list{background:var(--surface);border:0;border-radius:20px}
 .radios input:checked+span,.rng button[aria-selected="true"]{background:var(--raise);box-shadow:none}
 .pc.need-cat{border:1px solid var(--xbar)}
@@ -1304,6 +1304,12 @@ button.hm:active{transform:scale(.985)}
 .bm-row.is-paid .cat-ico{opacity:.5}
 .bm-empty{margin:0 0 16px;padding:14px 16px;border-radius:18px;background:var(--surface);color:var(--muted);font-size:14px}
 .bm-add{margin:0 0 8px}
+.xnav{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:14px -16px 4px;padding:calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+  background:color-mix(in srgb, var(--bg) 88%, transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.xnav::-webkit-scrollbar{display:none}
+.xnav button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+.xnav button[aria-current="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+[id^="xs-"]{scroll-margin-top:calc(64px + env(safe-area-inset-top, 0px))}
 .bm-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bm-pick button{height:46px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font-weight:700;font-size:14px}
 .bm-pick button[aria-current=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
@@ -3852,8 +3858,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   const REC_PER = {weekly: " a week", biweekly: " every 2 weeks", monthly: " a month", yearly: " a year"};
   function addRecForm(f, g){
     const t = iso(today()), next = g.upcoming.find(p => p.date >= t);
-    if (f === "monthly") return '<form class="add" data-form="addRec" data-freq="monthly">' +
-      '<input name="what" placeholder="New bill" aria-label="Bill" autocomplete="off" required>' +
+    if (f === "monthly") return '<form class="add add-wrap" data-form="addRec" data-freq="monthly">' +
+      '<input name="what" placeholder="New monthly bill" aria-label="Bill" autocomplete="off" required style="flex-basis:100%">' +
       '<input name="amount" inputmode="decimal" placeholder="$0" aria-label="Amount" autocomplete="off" required>' +
       '<input name="day" inputmode="numeric" placeholder="Day" aria-label="Due day of the month" autocomplete="off">' +
       '<button type="submit">Add</button></form>';
@@ -3964,26 +3970,44 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       statHtml("x", "Due soon", soon, soon > 0.004 ? "ta" : "") + statHtml("n", "Later", r2(toPay - soon)) + '</div></section>';
   }
 
+  // Expenses section bar: the chip for the section you're looking at lights up as you scroll
+  let xnavLock = 0, xnavRaf = 0;
+  function xnavMark(id){
+    const nav = $("#xNav"); if (!nav) return;
+    let on = null;
+    nav.querySelectorAll("button").forEach(b => { const y = b.dataset.to === id; b.setAttribute("aria-current", y); if (y) on = b; });
+    if (on){ const l = on.offsetLeft - 16, r = on.offsetLeft + on.offsetWidth - nav.clientWidth + 16; if (nav.scrollLeft > l) nav.scrollTo({left: l, behavior: "smooth"}); else if (nav.scrollLeft < r) nav.scrollTo({left: r, behavior: "smooth"}); }
+  }
+  document.addEventListener("scroll", () => {
+    if (xnavRaf || Date.now() < xnavLock) return;
+    xnavRaf = requestAnimationFrame(() => {
+      xnavRaf = 0; const nav = $("#xNav"); if (!nav || !nav.offsetParent) return;
+      const line = nav.getBoundingClientRect().bottom + 24; let cur = null;
+      nav.querySelectorAll("button").forEach(b => { const el = document.getElementById(b.dataset.to); if (el && el.getBoundingClientRect().top <= line) cur = b.dataset.to; });
+      xnavMark(cur);
+    });
+  }, {capture: true, passive: true});
   function renderExpenses(){
     const g = groups();
     let h = monthHead() + renderBanners(false, true);
+    h += '@@XNAV@@';
 
     // recurring bills, grouped by how often they come
     const on = FREQS.filter(f => f !== "monthly" && !(state.settings.groupsOff || []).includes(f));
     const recsOn = state.recurring.filter(r => on.includes(r.freq));
     const month = state.recurring.reduce((a, r) => a + perMonth(r), 0), per = month * (PER_CHECK[state.settings.payFreq] || 12 / 52);
-    h += '<div class="sec-head"><h2>Recurring bills ' + infoI("bills", "How the bills list works") + '</h2></div>' +
+    h += '<div class="sec-head" id="xs-rec"><h2>Recurring bills ' + infoI("bills", "How the bills list works") + '</h2></div>' +
       (state.recurring.length ? '<p class="bm-note num">' + money(month) + ' a month · about ' + money(per) + ' a check</p>' : "");
     h += billsByMonth();
     h += '<div class="addcard bm-add">' + addRecForm("monthly", g) + '</div>';
     for (const f of on){
       if (f !== "weekly"){   // their bills are in the months above; this is just for adding one
-        h += '<div class="sub-head"><h3>' + FREQ_LABEL[f] + '</h3><span class="sub-r"><button class="grp-x" data-act="hideGrp" data-f="' + f + '" aria-label="Remove the ' + FREQ_LABEL[f] + ' section">' + XSVG + '</button></span></div>' +
+        h += '<div class="sub-head" id="xs-' + f + '"><h3>' + FREQ_LABEL[f] + '</h3><span class="sub-r"><button class="grp-x" data-act="hideGrp" data-f="' + f + '" aria-label="Remove the ' + FREQ_LABEL[f] + ' section">' + XSVG + '</button></span></div>' +
           '<div class="addcard">' + addRecForm(f, g) + '</div>';
         continue;
       }
       const [todo, done, list] = recParts(f);
-      h += '<div class="sub-head"><h3>' + FREQ_LABEL[f] + '</h3><span class="sub-r"><span class="num muted">' + money(sum(list)) + REC_PER[f] + '</span>' +
+      h += '<div class="sub-head" id="xs-' + f + '"><h3>' + FREQ_LABEL[f] + '</h3><span class="sub-r"><span class="num muted">' + money(sum(list)) + REC_PER[f] + '</span>' +
         '<button class="grp-x" data-act="hideGrp" data-f="' + f + '" aria-label="Remove the ' + FREQ_LABEL[f] + ' section">' + XSVG + '</button></span></div>';
       // bills still needing a paycheck on top, the ones already on a check (or paid) below
       const part = (cls, title, rs, key) => !rs.length ? "" : '<div class="rec-h' + cls + '"><span>' + title + (cls ? " " + infoI("notOn", "What does not on a check mean?") : "") + '</span><span class="num">' +
@@ -3998,8 +4022,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     // one-time expenses
     const pays = state.settings.payManual ? [...state.payments] : [...state.payments].sort((a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : 1);
     const buys = state.wishlist.filter(w => !w.done).sort((a, b) => (a.target || "9999") < (b.target || "9999") ? -1 : (a.target || "9999") > (b.target || "9999") ? 1 : 0);
-    h += '<div class="sec-head"><h2>One-time expenses</h2></div>' + oneCard(pays, []);
-    h += '<div class="sub-head"><h3>Things to pay</h3><span class="num muted">' + money(sum(pays)) + '</span></div>';
+    h += '<div class="sec-head" id="xs-one"><h2>One-time expenses</h2></div>' + oneCard(pays, []);
+    h += '<div class="sub-head" id="xs-pay"><h3>Things to pay</h3><span class="num muted">' + money(sum(pays)) + '</span></div>';
     h += '<div data-ro="pay">' + pays.map(i => {
       const days = i.due ? daysUntil(i.due) : null, red = days !== null && days <= redDays();
       return '<div class="xcard' + (red ? " is-red" : "") + '" data-ro-id="' + i.id + '">' +
@@ -4014,6 +4038,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       '<input name="due" type="date" aria-label="Due date">' +
       '<button type="submit">Add</button></form></div>';
 
+    // the bar of shortcuts at the top: one chip per section that's on the page
+    const xs = [["xs-todo", "Still to pay"], ["xs-paid", "Paid"], ...on.map(f => ["xs-" + f, FREQ_LABEL[f]]), ["xs-one", "One-time"], ["xs-pay", "Things to pay"]].filter(([id]) => h.includes('id="' + id + '"'));
+    h = h.replace("@@XNAV@@", '<nav class="xnav" id="xNav" aria-label="Jump to a section">' + xs.map(([id, l]) => '<button type="button" data-act="xGo" data-to="' + id + '">' + l + '</button>').join("") + '</nav>');
     const nb = buys.length;
     if (nb) h += '<button type="button" class="grp-off" data-act="tab" data-tab="sav">' + nb + (nb === 1 ? ' thing to buy is' : ' things to buy are') + ' in Savings now, as goal envelopes · <b>Open</b></button>';
     return h;
@@ -4077,9 +4104,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     h += '<section class="bm-sum" aria-label="' + ymName(ym) + ' bills"><span class="bm-ring">' + ringSvg(n ? done.length / n * 100 : 0, "var(--good)", 72, 9, done.length + " of " + n + " paid") +
       '<b aria-hidden="true">' + done.length + '/' + n + '</b></span><span class="bm-tx"><b class="num">' + money(paidAmt) + ' paid</b>' +
       '<span class="left num' + (toPay > 0.004 ? "" : " zero") + '">' + (toPay > 0.004 ? money(toPay) + " still to pay" : "Nothing left to pay") + '</span><small>' + line + '</small></span></section>';
-    h += '<div class="bm-h"><h3>Still to pay <small>· ' + todo.length + '</small></h3>' + (todo.length ? '<span class="num">' + money(toPay) + '</span>' : "") + '</div>';
+    h += '<div class="bm-h" id="xs-todo"><h3>Still to pay <small>· ' + todo.length + '</small></h3>' + (todo.length ? '<span class="num">' + money(toPay) + '</span>' : "") + '</div>';
     h += todo.length ? '<ul class="items bm-list">' + todo.map(x => bmRow(x, ym)).join("") + '</ul>' : '<p class="bm-empty">Nothing left to pay in ' + ymName(ym) + '.</p>';
-    if (done.length) h += '<div class="bm-h"><h3>Paid <small>· ' + done.length + '</small></h3><span class="num">' + money(paidAmt) + '</span></div><ul class="items bm-list">' + done.map(x => bmRow(x, ym)).join("") + '</ul>';
+    if (done.length) h += '<div class="bm-h" id="xs-paid"><h3>Paid <small>· ' + done.length + '</small></h3><span class="num">' + money(paidAmt) + '</span></div><ul class="items bm-list">' + done.map(x => bmRow(x, ym)).join("") + '</ul>';
     return h;
   }
   function billMonthsSheet(){
@@ -6726,6 +6753,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     else if (act === "vaultChip"){ const f = $("#sheetForm").elements.what; if (f){ f.value = b.dataset.v; document.querySelectorAll(".va-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false")); } }
     else if (act === "editPc") editPc(id);
     else if (act === "search") searchSheet();
+    else if (act === "xGo"){ const el = document.getElementById(b.dataset.to); if (el){ xnavLock = Date.now() + 900; xnavMark(b.dataset.to); el.scrollIntoView({behavior: "smooth", block: "start"}); } }
     else if (act === "sfOpen") sfOpen(pcId, id, b.dataset.kind);
     else if (act === "sfKind"){ const k = b.dataset.k; if (sf.kinds.has(k)) sf.kinds.delete(k); else sf.kinds.add(k); b.setAttribute("aria-pressed", sf.kinds.has(k)); sfResults(); }
     else if (act === "sfFilters"){ sf.open = !sf.open; showIf("#sfPanel", sf.open); b.setAttribute("aria-expanded", sf.open); }
