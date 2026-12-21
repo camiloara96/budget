@@ -123,6 +123,38 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 #sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #sheet::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:-10px auto 12px}
 #sheet.kb::before{display:none}
+#sheet.tall{height:92vh;height:92dvh}
+.top-h .th-btn + .th-btn{margin-left:-4px}
+.th-btn svg{fill:none}
+.sf-q{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:14px;padding:0 12px;margin:0 0 10px}
+.sf-q svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--muted);stroke-width:2.4;stroke-linecap:round}
+.sf-q input{flex:1;min-width:0;border:0;background:none;padding:12px 0;font-size:16px;color:var(--ink);outline:none}
+.sf-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.sf-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;font-weight:600}
+.sf-chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.sf-fbtn{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:700;padding:4px 0;margin:0 0 6px}
+.sf-fbtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.sf-fbtn .xar{width:14px;height:14px;transition:transform .2s}
+.sf-fbtn[aria-expanded="true"] .xar{transform:rotate(180deg)}
+.sf-fbtn b{background:var(--ink);color:var(--surface);border-radius:999px;font-size:11.5px;min-width:19px;height:19px;display:inline-grid;place-items:center;padding:0 5px}
+.sf-panel{background:var(--soft);border-radius:16px;padding:4px 14px 12px;margin:0 0 10px}
+.sf-panel .lbl{margin:10px 0 5px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.sf-panel select, .sf-panel input{width:100%;box-sizing:border-box}
+.sf-two{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sf-two label{flex:1;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.sf-two > input{flex:1;min-width:0}
+.sf-dash{color:var(--muted);font-size:13px}
+.sf-seg{margin-bottom:8px;grid-template-columns:1fr 1fr;background:var(--line)}
+.sf-clear{margin-top:12px}
+.sf-count{margin:4px 2px 6px;font-size:12.5px;color:var(--muted)}
+.sf-res .cat-ico{flex:none}
+#sfRes button .a{color:var(--ink)}
+#sfRes button .a.in{color:var(--in-ink)}
+#sfRes button .a.todo{color:var(--muted)}
+#dkBell{display:flex;align-items:center;gap:6px}
+.sf-panel select, .sf-panel input{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.sf-panel select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;padding-right:34px}
+.sf-none{padding:18px 0;text-align:center;color:var(--muted);font-size:14px;list-style:none}
 html.sheet-open, html.sheet-open body, html.sheet-open .pane{overflow:hidden !important;overscroll-behavior:none}
 dialog.kb{padding-bottom:14px;border-radius:22px}
 dialog h2{margin:0 0 14px;font-size:20px;font-weight:800}
@@ -2956,7 +2988,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     $("#paneAna").innerHTML = renderAnalysis();
     $("#paneSet").innerHTML = renderSettings();
     syncRail(); syncFinStack(); syncAnaRail(); hlPaint(); ghostsLater();
-    if (dk.on){ const db = $("#dkBell"); if (db) db.innerHTML = bellBtn(); }
+    if (dk.on){ const db = $("#dkBell"); if (db) db.innerHTML = srchBtn() + bellBtn(); }
   }
 
   const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9.5"/></svg>';
@@ -3071,7 +3103,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const fresh = justIn && justIn.id === i.id && Date.now() - justIn.at < 1500;
     return '<li class="row' + (i.paid ? " is-paid" : "") + (fresh ? " just-in" : "") + '">' +
       '<button class="row-main" data-act="' + (i.vault ? "vaultOpen" : "editItem") + '" data-pc="' + pc.id + '" data-id="' + i.id + '">' + catIcon(i.cat) +
-        '<span class="row-name">' + esc(i.name) + (i.vault ? (vSpent(i) > vBudget(i) + 0.004 ? '<span class="row-sub bad">Envelope · went ' + money(r2(vSpent(i) - vBudget(i))) + ' over ' + money(vBudget(i)) + '</span>' : '<span class="row-sub">Envelope · ' + money(vSpent(i)) + ' spent of ' + money(vBudget(i)) + '</span>') : showDue ? '<span class="row-sub">due ' + dayLabel(i.due) + '</span>' : "") + '</span>' +
+        '<span class="row-name">' + esc(i.name) + (i.vault ? (vSpent(i) > vBudget(i) + 0.004 ? '<span class="row-sub bad">Envelope · went ' + money(r2(vSpent(i) - vBudget(i))) + ' over ' + money(vBudget(i)) + '</span>' : '<span class="row-sub">Envelope · ' + money(vSpent(i)) + ' spent of ' + money(vBudget(i)) + '</span>') : i.paid && i.paidOn ? '<span class="row-sub">Paid ' + dayLabel(i.paidOn) + '</span>' : showDue ? '<span class="row-sub">due ' + dayLabel(i.due) + '</span>' : "") + '</span>' +
         (move ? "" : '<span class="row-amt num">' + money(i.amount) + '</span>') + '</button>' +
       (move ? '<button class="addchk mvchk" data-act="moveLeft" data-pc="' + pc.id + '" data-id="' + i.id + '" aria-label="Move ' + esc(i.name) + ' to the ' + dayLabel(mv.date) + ' check">Move' + ARROW + '</button>' +
         '<button class="amt-btn row-amt num" data-act="editItem" data-pc="' + pc.id + '" data-id="' + i.id + '">' + money(i.amount) + '</button>' : "") +
@@ -3298,7 +3330,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       onSave: fd => {
         const name = String(fd.get("what") || "").trim(); if (!name) return false;
         askCategory(name, amt, catGuess(name), cat => {
-          p.items.push({id: uid(), name, amount: amt, paid: true, due: "", cat});
+          p.items.push({id: uid(), name, amount: amt, paid: true, paidOn: iso(today()), due: "", cat});
           commit(); setStatus("Assigned " + money(amt));
         });
         return false;
@@ -4015,7 +4047,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const r = x.r, due = noDay(r) ? "No set due day" : "Due " + dayLabel(x.o), chip = (t, c) => ' <span class="bm-chip ' + c + '">' + t + '</span>';
     const paidLs = x.ls.filter(l => l.it.paid);
     let sub, tag = "";
-    if (x.paid) sub = paidLs.length ? "Paid on " + onChecks(paidLs) : "Marked paid";
+    const paidDay = paidLs.map(l => l.it.paidOn).filter(Boolean).sort().pop();
+    if (x.paid) sub = paidDay ? "Paid " + dayLabel(paidDay) + " · " + onChecks(paidLs) : paidLs.length ? "Paid on " + onChecks(paidLs) : "Marked paid";
     else if (!x.ls.length) sub = due + " · not on a check yet";
     else if (x.left > 0.004) sub = due + " · " + money(r2(r.amount - x.left)) + " on " + onChecks(x.ls) + ", " + money(x.left) + " to go";
     else sub = due + " · on " + onChecks(x.ls);
@@ -4119,6 +4152,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     del.hidden = !cfg.onDelete; del.textContent = "Delete";
     $("#sheetSave").hidden = !!cfg.noSave; $("#sheetSave").textContent = cfg.saveText || "Save"; $("#sheetSave").disabled = false;
     $("#sheetCancel").textContent = cfg.cancelText || (cfg.back ? "Back" : "Cancel");
+    sheet.classList.toggle("tall", !!cfg.tall);
     if (!sheet.open){ if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
     sheet.scrollTop = 0;
     // keep the keyboard and date pickers closed until a field is tapped
@@ -5564,6 +5598,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
 
   // ---------- page headers: the profile (Settings) on the left, notifications on the right ----------
   const USER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>';
+  const FILTER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h9M18 6.5h2M4 12h2M11 12h9M4 17.5h6M15 17.5h5"/><path d="M15.5 4v5M8.5 9.5v5M12.5 15v5"/></svg>';
+  const SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+  const srchBtn = () => '<button type="button" class="th-btn" data-act="search" aria-label="Search bills and expenses">' + SEARCH_SVG + '</button>';
   const BELL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
   const BACK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
   const INFO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>';
@@ -5599,9 +5636,118 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function topHead(title, o){
     o = o || {};
     return '<header class="top-h">' + (o.back ? '<button type="button" class="th-btn" data-act="back" aria-label="Back">' + BACK_SVG + '</button>' : profBtn()) +
-      '<h1>' + title + '</h1>' + bellBtn() + '</header>';
+      '<h1>' + title + '</h1>' + srchBtn() + bellBtn() + '</header>';
   }
   function updateBells(){ bellN = null; document.querySelectorAll('.th-btn[data-act="bell"]').forEach(b => { b.outerHTML = bellBtn(); }); }
+
+  // ---------- search: everything on every paycheck, plus bills not on one yet ----------
+  const SK = [["bill", "Bills"], ["rec", "Recurring"], ["exp", "Expenses"], ["sav", "Savings"], ["env", "Envelopes"], ["inc", "Extra money"]];
+  const SDATES = [["any", "Any time"], ["m0", "This month"], ["m1", "Last month"], ["m3", "Last 3 months"], ["y0", "This year"], ["pick", "Pick dates"]];
+  let sf = null;
+  const sfNew = () => ({q: "", kinds: new Set(), date: "any", from: "", to: "", amtMode: "range", amt: "", min: "", max: "", status: "any", cat: "", open: false});
+  function searchRows(){
+    const out = [];
+    for (const p of state.paychecks){
+      for (const i of p.items){
+        if (i.carryTo || (i.tent && !i.paid)) continue;
+        const kind = i.recId ? "rec" : (i.env || i.autoFund || i.cat === "savings") ? "sav" : i.vault ? "env" : i.due ? "bill" : "exp";
+        const amount = i.vault && !i.paid ? vBudget(i) : +i.amount || 0;
+        out.push({kind, name: i.name || "", amount, paid: !!i.paid, paidOn: i.paidOn || "", due: i.due || "", cat: i.cat || "", pc: p, id: i.id,
+          date: i.paid && i.paidOn ? i.paidOn : (i.due || p.date)});
+      }
+      for (const x of extraList(p)) out.push({kind: "inc", name: exName(x), amount: +x.amount || 0, paid: true, paidOn: "", due: "", cat: "pocket", pc: p, id: x.id, extra: true, date: p.date});
+    }
+    for (const i of state.payments) out.push({kind: "bill", name: i.name || "", amount: +i.amount || 0, paid: false, paidOn: "", due: i.due || "", cat: i.cat || "", pc: null, id: i.id, date: i.due || ""});
+    return out;
+  }
+  function sfRange(){
+    const t = today(), y = t.getFullYear(), m = t.getMonth(), d0 = (yy, mm) => iso(new Date(yy, mm, 1)), last = (yy, mm) => iso(new Date(yy, mm + 1, 0));
+    switch (sf.date){
+      case "m0": return [d0(y, m), last(y, m)];
+      case "m1": return [d0(y, m - 1), last(y, m - 1)];
+      case "m3": return [d0(y, m - 2), last(y, m)];
+      case "y0": return [y + "-01-01", y + "-12-31"];
+      case "pick": return [sf.from || "0000-00-00", sf.to || "9999-12-31"];
+      default: return null;
+    }
+  }
+  function sfMatch(){
+    const q = sf.q.trim().toLowerCase(), rg = sfRange();
+    const amtOk = a => {
+      if (sf.amtMode === "exact"){ if (sf.amt === "") return true; return Math.abs(a - toNum(sf.amt)) < 0.995; }
+      const lo = sf.min === "" ? -Infinity : toNum(sf.min), hi = sf.max === "" ? Infinity : toNum(sf.max);
+      return a >= lo - 0.004 && a <= hi + 0.004;
+    };
+    return searchRows().filter(r =>
+      (!q || r.name.toLowerCase().includes(q) || (r.cat && catName(r.cat).toLowerCase().includes(q))) &&
+      (!sf.kinds.size || sf.kinds.has(r.kind)) &&
+      (!rg || (r.date && r.date >= rg[0] && r.date <= rg[1])) &&
+      amtOk(r.amount) &&
+      (sf.status === "any" || (sf.status === "paid") === r.paid) &&
+      (!sf.cat || r.cat === sf.cat)
+    ).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  }
+  const sfCount = () => sf.kinds.size + (sf.date !== "any") + (sf.amtMode === "exact" ? sf.amt !== "" : (sf.min !== "" || sf.max !== "")) + (sf.status !== "any") + !!sf.cat;
+  function sfResults(){
+    const list = sfMatch(), kl = Object.fromEntries(SK), n = sfCount();
+    const fb = $("#sfFbtn"); if (fb) fb.innerHTML = FILTER_SVG + 'Filters' + (n ? ' <b>' + n + '</b>' : '') + '<svg class="xar" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    const cnt = $("#sfCount"); if (cnt) cnt.textContent = list.length ? list.length + (list.length === 1 ? " result" : " results") + (list.length > 150 ? " · showing the newest 150" : "") : "";
+    const box = $("#sfRes"); if (!box) return;
+    // same results: leave the list alone, so a tap on it isn't lost when the search box lets go of the keyboard
+    const html = !list.length ? '<li class="sf-none">Nothing matches. Try fewer words or loosen a filter.</li>' : list.slice(0, 150).map(r => {
+      const when = r.extra ? "Added to the check" : r.paid ? (r.paidOn ? "Paid " + dayLabel(r.paidOn) : "Paid") : r.due ? (r.due < iso(today()) ? "Was due " : "Due ") + dayLabel(r.due) : "Not paid yet";
+      const where = r.pc ? dayLabel(r.pc.date) + " check" : "Not on a check";
+      return '<li><button type="button" data-act="sfOpen" data-pc="' + (r.pc ? r.pc.id : "") + '" data-id="' + r.id + '" data-kind="' + r.kind + '">' + catIcon(r.cat, "sm") +
+        '<span class="n"><b>' + esc(r.name || "(no name)") + '</b><small>' + when + ' · ' + where + ' · ' + kl[r.kind] + '</small></span>' +
+        '<span class="a num' + (r.kind === "inc" ? " in" : r.paid ? "" : " todo") + '">' + (r.kind === "inc" ? "+" : "") + money(r.amount) + '</span></button></li>';
+    }).join("");
+    if (box.dataset.h !== html){ box.innerHTML = html; box.dataset.h = html; }
+  }
+  function sfFilters(){
+    const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(l) + '</option>';
+    return '<div class="sf-panel" id="sfPanel"' + (sf.open ? "" : " hidden") + '>' +
+      '<p class="lbl">Date</p><select name="sfDate">' + SDATES.map(([v, l]) => opt(v, l, sf.date)).join("") + '</select>' +
+      '<div class="sf-two" id="sfDates"' + (sf.date === "pick" ? "" : " hidden") + '><label>From<input type="date" name="sfFrom" value="' + esc(sf.from) + '"></label><label>To<input type="date" name="sfTo" value="' + esc(sf.to) + '"></label></div>' +
+      '<p class="lbl">Amount</p><div class="seg sf-seg" role="tablist"><button type="button" data-act="sfAmt" data-v="exact" aria-selected="' + (sf.amtMode === "exact") + '">Exact</button><button type="button" data-act="sfAmt" data-v="range" aria-selected="' + (sf.amtMode === "range") + '">Range</button></div>' +
+      '<div id="sfExact"' + (sf.amtMode === "exact" ? "" : " hidden") + '><input name="sfAmt" inputmode="decimal" autocomplete="off" placeholder="$ Amount" value="' + esc(sf.amt) + '"></div>' +
+      '<div class="sf-two" id="sfRange"' + (sf.amtMode === "range" ? "" : " hidden") + '><input name="sfMin" inputmode="decimal" autocomplete="off" placeholder="$ Min" value="' + esc(sf.min) + '"><span class="sf-dash">to</span><input name="sfMax" inputmode="decimal" autocomplete="off" placeholder="$ Max" value="' + esc(sf.max) + '"></div>' +
+      '<p class="lbl">Status</p><select name="sfStatus">' + opt("any", "Paid or not", sf.status) + opt("paid", "Paid", sf.status) + opt("todo", "Not paid yet", sf.status) + '</select>' +
+      '<p class="lbl">Category</p><select name="sfCat">' + opt("", "Any category", sf.cat) + Object.keys(CAT_MAP).map(k => opt(k, catName(k), sf.cat)).join("") + '</select>' +
+      '<button type="button" class="soft-btn sf-clear" data-act="sfClear">Clear filters</button></div>';
+  }
+  function searchSheet(){
+    if (!sf) sf = sfNew();
+    openSheet({
+      title: "Search", noSave: true, cancelText: "Done", tall: true,
+      body: '<div class="sf-q">' + SEARCH_SVG + '<input type="search" name="sfQ" placeholder="Bills, expenses, groceries…" autocomplete="off" enterkeyhint="search" value="' + esc(sf.q) + '"></div>' +
+        '<div class="sf-chips">' + SK.map(([k, l]) => '<button type="button" class="sf-chip" data-act="sfKind" data-k="' + k + '" aria-pressed="' + sf.kinds.has(k) + '">' + l + '</button>').join("") + '</div>' +
+        '<button type="button" class="sf-fbtn" id="sfFbtn" data-act="sfFilters" aria-expanded="' + sf.open + '"></button>' + sfFilters() +
+        '<p class="sf-count" id="sfCount"></p><ul class="ex-list sf-res" id="sfRes"></ul>',
+      onInput: () => {
+        const f = $("#sheetForm").elements; if (!f.sfQ) return;
+        sf.q = f.sfQ.value; sf.date = f.sfDate.value; sf.from = f.sfFrom.value; sf.to = f.sfTo.value;
+        sf.amt = f.sfAmt.value.trim(); sf.min = f.sfMin.value.trim(); sf.max = f.sfMax.value.trim(); sf.status = f.sfStatus.value; sf.cat = f.sfCat.value;
+        showIf("#sfDates", sf.date === "pick");
+        sfResults();
+      }
+    });
+    sfResults();
+  }
+  // tap a result: go to its paycheck and light up the row
+  function sfOpen(pcId, id, kind){
+    closeSheet();
+    if (!pcId){ jumpToBills([{kind: "pay", id}]); return; }
+    const pc = findPc(pcId);
+    if (pc && isFinished(pc)){ selPc = "done"; finView = pcId; } else { selPc = pcId; finView = null; }   // a finished check opens in the finished stack
+    if (dk.on) deskOpen("pay"); else { if (tab !== "pay") prevTab = tab; tab = "pay"; render(); }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = kind === "inc" ? document.querySelector('.pc-card[data-pc="' + pcId + '"] .pc-xwrap') : (document.querySelector('#pcItems [data-id="' + id + '"]') || {closest: () => null}).closest("li");
+      if (!el) return;
+      if (kind === "inc"){ xOpen.add(pcId); el.classList.add("open"); }
+      el.scrollIntoView({block: "center", behavior: "smooth"});
+      el.classList.add("hl-row"); setTimeout(() => el.classList.remove("hl-row"), 4300);
+    }));
+  }
 
   // ---------- little (i) buttons: a short explanation pops out ----------
   const INFO = {
@@ -6180,7 +6326,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function renderHome(){
     const d = new Date(), me = myPerson(), nm = me.name || (currentEmail ? nameOf(currentEmail) : "");
     return '<header class="home-h">' + profBtn() + '<div class="hh-t"><small>' + DAY_NAMES[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + '</small>' +
-      '<h1>' + greet() + (nm && nm !== "Someone" ? ", " + esc(nm) : "") + '</h1></div>' + bellBtn() + '</header>' +
+      '<h1>' + greet() + (nm && nm !== "Someone" ? ", " + esc(nm) : "") + '</h1></div>' + srchBtn() + bellBtn() + '</header>' +
       '<div class="hm-grid">' + homeHero() + homeNext() + homeComing() + homeSav() + homeDebt() + homeAna() + '</div>';
   }
 
@@ -6579,6 +6725,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     else if (act === "vaultEnd"){ const pc = findPc(pcId), it = pc && pc.items.find(i => i.id === id); if (it && it.vault) vaultEnd(pc, it, b.dataset.mode); }
     else if (act === "vaultChip"){ const f = $("#sheetForm").elements.what; if (f){ f.value = b.dataset.v; document.querySelectorAll(".va-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false")); } }
     else if (act === "editPc") editPc(id);
+    else if (act === "search") searchSheet();
+    else if (act === "sfOpen") sfOpen(pcId, id, b.dataset.kind);
+    else if (act === "sfKind"){ const k = b.dataset.k; if (sf.kinds.has(k)) sf.kinds.delete(k); else sf.kinds.add(k); b.setAttribute("aria-pressed", sf.kinds.has(k)); sfResults(); }
+    else if (act === "sfFilters"){ sf.open = !sf.open; showIf("#sfPanel", sf.open); b.setAttribute("aria-expanded", sf.open); }
+    else if (act === "sfAmt"){ sf.amtMode = b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); showIf("#sfExact", sf.amtMode === "exact"); showIf("#sfRange", sf.amtMode === "range"); sfResults(); }
+    else if (act === "sfClear"){ const q = sf.q; sf = sfNew(); sf.q = q; sf.open = true; searchSheet(); }
     else if (act === "addExtra"){ const back = b.dataset.back ? () => extrasSheet(pcId) : null; extraSheet(pcId, null, back); }
     else if (act === "editExtra") extraSheet(pcId, id, b.closest(".pc-xlist") ? null : () => extrasSheet(pcId));
     else if (act === "extras") extrasSheet(pcId);
@@ -6645,7 +6797,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       const kind = b.dataset.kind, closing = b.dataset.close === "1";
       if (kind === "other"){ assignOtherSheet(p, amt); return; }
       if (asg && asg.pc === p.id) asg.closing = closing || asg.closing;
-      const add = (name, cat, extra) => p.items.push(Object.assign({id: uid(), name, amount: amt, paid: true, due: "", cat}, extra || {}));
+      const add = (name, cat, extra) => p.items.push(Object.assign({id: uid(), name, amount: amt, paid: true, paidOn: iso(today()), due: "", cat}, extra || {}));
       let msg = "Assigned " + money(amt);
       if (kind === "misc") add("Miscellaneous", "misc");
       else if (kind === "savings") add("Savings", "savings");
