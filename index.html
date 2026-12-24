@@ -1389,6 +1389,16 @@ html.desk #desk .pane{display:block;container-type:inline-size;container-name:pa
 .dk-div::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dk-win-edge)}
 .dk-div:hover::after{width:3px;margin-left:-1px;background:var(--dk-ring)}
 #desk.covered .dk-tab[aria-current="page"]{background:transparent;color:var(--sub)}
+.lk-steps{list-style:none;margin:14px 0 0;padding:0;counter-reset:lk}
+.lk-steps > li{counter-increment:lk;position:relative;padding:0 0 18px 40px}
+.lk-steps > li::before{content:counter(lk);position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-size:13px;font-weight:800}
+.lk-steps b{display:block;font-weight:700}
+.lk-steps p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.lk-steps p strong{color:var(--ink);font-weight:700}
+.lk-do{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.lk-do .soft-btn{text-decoration:none;color:var(--ink)}
+.lk-do .mini-seg button{padding:8px 14px;font-size:13.5px}
+.lk-link{display:block;margin-top:8px;font-size:12.5px;color:var(--muted);word-break:break-all;-webkit-user-select:all;user-select:all}
 .set-desk{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
 .set-desk .t{display:block;font-weight:700}
 .set-desk .s{display:block;font-size:13px;color:var(--muted);max-width:360px}
@@ -5162,6 +5172,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
           row("setNotif", "Notifications", nOn + " of " + keys.length + " on, just for you", ICO.bell) +
           row("setCats", "Categories", CATS.length + " shown" + ((state.customCats || []).length ? ", " + state.customCats.length + " of your own" : ""),
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8a1.4 1.4 0 0 1 0 2l-7 7a1.4 1.4 0 0 1-2 0z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>') +
+          (canDesk() || dk.on ? '' : row("lockSheet", "Lock screen shortcut", "Open Paychecks with one tap",
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>')) +
         '</ul>' + (canDesk() || dk.on ? deskPrefRow() : '') +
         '<div class="acct"><p class="who">Signed in as ' + esc(currentEmail) + '</p><div class="acct-btns">' +
         '<button type="button" data-act="backup">Back up</button><button type="button" data-act="copyData">Copy data</button><button type="button" data-act="importData">Restore</button>' +
@@ -5734,6 +5746,46 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     try { return matchMedia(DK_MQ).matches; } catch(e){ return false; }
   }
   function dkDark(){ try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch(e){ return true; } }
+  // ---------- opening on a page: a link with ?tab=pay, or this phone's own "opens on" choice ----------
+  // The choice stays on this phone; it isn't part of the shared budget.
+  function startPage(){ return lsGet("start") === "pay" ? "pay" : "home"; }
+  function openFromLink(){
+    let want = "";
+    try {
+      const u = new URL(location.href);
+      want = u.searchParams.get("tab") || "";
+      if (want){ u.searchParams.delete("tab"); history.replaceState(null, "", u.pathname + u.search + u.hash); }   // a refresh later stays where you are
+    } catch(e){}
+    if (Object.prototype.hasOwnProperty.call(DK_PAGES, want)) tab = want;
+    else if (!canDesk()) tab = startPage();
+  }
+  // coming back after a while counts as opening it again; a quick look at another app doesn't
+  let awayAt = 0;
+  function openAgain(){
+    const gone = awayAt ? Date.now() - awayAt : 0; awayAt = 0;
+    if (gone < 5 * 60000 || startPage() !== "pay" || tab === "pay" || dk.on || !ready || sheet.open) return;
+    const a = document.activeElement;
+    if (a && a.matches && a.matches("input,select,textarea")) return;
+    prevTab = "home"; tab = "pay"; selPc = null; finView = null; render(); window.scrollTo({top: 0});
+  }
+  function pageLink(kind){ return (kind === "app" ? "webapp://" : "https://") + location.host + location.pathname.replace(/[^/]*$/, "") + "?tab=pay"; }
+  function lockSheet(){
+    const v = startPage();
+    const opt = (k, t) => '<button type="button" data-act="startPref" data-v="' + k + '" aria-pressed="' + (v === k) + '">' + t + '</button>';
+    openSheet({
+      title: "Lock screen shortcut", noSave: true, cancelText: "Done", tall: true,
+      body: '<p class="hint" style="margin:0">Put a button on your iPhone\'s lock screen that opens Paychecks. You set it up once, with Apple\'s Shortcuts app.</p>' +
+        '<ol class="lk-steps">' +
+        '<li><b>Open this app on Paychecks</b><p>Only changes this phone. It also goes back to Paychecks when you return after 5 minutes away.</p><div class="lk-do"><div class="mini-seg" role="group" aria-label="Open this app on">' + opt("home", "Home") + opt("pay", "Paychecks") + '</div></div></li>' +
+        '<li><b>Copy the link</b><div class="lk-do"><button type="button" class="soft-btn" data-act="copyLink" data-v="app">Copy link</button></div><span class="lk-link">' + esc(pageLink("app")) + '</span></li>' +
+        '<li><b>Make the shortcut</b><p>In a new shortcut, search for <strong>Open URLs</strong> and add it. Paste the link where it says URL, name it Paychecks, and tap Done. Then tap it once to test it.</p>' +
+          '<div class="lk-do"><a class="soft-btn" href="shortcuts://create-shortcut">Open Shortcuts</a></div></li>' +
+        '<li><b>Put it on the lock screen</b><p>Touch and hold the lock screen, tap <strong>Customize</strong>, then <strong>Lock Screen</strong>. Tap <strong>\u2212</strong> on the flashlight or camera button, tap <strong>+</strong>, pick <strong>Shortcut</strong>, and choose Paychecks.</p></li>' +
+        '</ol>' + grpH("If the test shows an error") +
+        '<p class="hint" style="margin:0">Some iPhones say the address is invalid. Use this link in the shortcut instead. It opens Paychecks in Safari, where you sign in once.</p>' +
+        '<div class="lk-do"><button type="button" class="soft-btn" data-act="copyLink" data-v="web">Copy Safari link</button></div><span class="lk-link">' + esc(pageLink("web")) + '</span>'
+    });
+  }
   function deskPrefRow(){
     const v = lsGet("desk") || "auto";
     const opt = (k, t) => '<button type="button" data-act="deskPref" data-v="' + k + '" aria-pressed="' + (v === k) + '">' + t + '</button>';
@@ -7172,6 +7224,23 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     if (act === "dkForm"){ dkForm(b.dataset.f); return; }
     if (act === "dkMore"){ dkAllAct = !dkAllAct; render(); return; }
     if (dk.on && (act === "finAll" || act === "finOpen")){ selPc = "done"; finView = act === "finOpen" ? id : null; render(); return; }
+    if (act === "lockSheet"){ lockSheet(); return; }
+    if (act === "startPref"){
+      lsSet("start", b.dataset.v === "pay" ? "pay" : "home");
+      b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      return;
+    }
+    if (act === "copyLink"){
+      const t0 = b.dataset.t || b.textContent; b.dataset.t = t0;
+      const say = t => { b.textContent = t; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = t0; }, 2200); };
+      const byHand = () => {   // no copy permission: select it so it can be copied by hand
+        const el = b.closest(".lk-do").nextElementSibling, r = document.createRange(); r.selectNodeContents(el);
+        const g = getSelection(); g.removeAllRanges(); g.addRange(r); say("Hold the link to copy");
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pageLink(b.dataset.v)).then(() => say("Copied"), byHand);
+      else byHand();
+      return;
+    }
     if (act === "deskPref"){ lsSet("desk", b.dataset.v || "auto"); deskSync(); render(); return; }
     if (readOnly && act !== "tab") { setStatus("View only"); }
     if (act === "toggle"){ const pc = findPc(pcId); const it = pc && pc.items.find(i => i.id === id); if (it && !it.carryTo){ it.paid = !it.paid; if (it.paid) it.paidOn = iso(today()); else delete it.paidOn; syncRec(it); commit(); if (it.paid) maybeClose(pc); } }
@@ -7506,6 +7575,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
 
   // ---------- startup: sign in, then follow the shared budget live ----------
   let auth = null, currentEmail = "", currentUid = "";
+  openFromLink();
   render();
   if (!firebaseConfig || !firebaseConfig.apiKey){
     $("#panePay").innerHTML = '<p class="empty">Almost ready: the app isn\'t connected to Firebase yet.</p>';
@@ -7541,8 +7611,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   // switching apps or locking the phone: save now instead of waiting
   const saveNow = () => { if (saveTimer){ clearTimeout(saveTimer); saveTimer = null; flush(); } };
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") saveNow();
-    else if (unsaved && !saveTimer && !inflight){ retryWait = 0; flush(); }
+    if (document.visibilityState === "hidden"){ saveNow(); awayAt = Date.now(); return; }
+    if (unsaved && !saveTimer && !inflight){ retryWait = 0; flush(); }
+    openAgain();
   });
   window.addEventListener("pagehide", saveNow);
   window.addEventListener("online", () => { if (unsaved && !saveTimer && !inflight){ retryWait = 0; flush(); } });
