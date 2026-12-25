@@ -2358,12 +2358,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     return out;
   }
   function findLinked(r, o){ return linkedAll(r, o)[0] || null; }
-  // what's still not on any check for this due date (a bill can be split over several checks)
+  // the difference between the bill and what's on checks for this due date (a bill can be split over several checks)
+  function recGap(r, o){
+    const placed = linkedAll(r, o).reduce((a, l) => a + (+l.it.amount || 0), 0);
+    return Math.max(0, Math.round((r.amount - placed) * 100) / 100);
+  }
+  // what still has to go on a check. Nothing, once you chose to spend less this time. Weekly spending (gas, groceries)
+  // works that way on its own: the amount on the check is what you're spending that week, and the rest is let go.
   function recLeft(r, o){
     const ls = linkedAll(r, o);
-    if (ls.some(l => l.it.whole)) return 0;   // you chose to spend less this time
-    const placed = ls.reduce((a, l) => a + (+l.it.amount || 0), 0);
-    return Math.max(0, Math.round((r.amount - placed) * 100) / 100);
+    if (ls.length && (r.freq === "weekly" || ls.some(l => l.it.whole))) return 0;
+    return recGap(r, o);
   }
   function recLeftNow(r){
     if (isPaidNow(r)) return 0;
@@ -4108,7 +4113,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         if (rb){
           const it = {id: uid(), name: rb.name, amount: amt, paid: false, due: "", cat: rb.cat || ""};
           if (!linkItem(it, pc)){ it.cat = rb.cat || ""; }
-          else if (!amt) it.amount = recLeft(rb, it.recFor) || rb.amount;
+          else if (!amt) it.amount = recGap(rb, it.recFor) || rb.amount;
           if (!it.amount) it.amount = rb.amount;
           pc.items.push(it); setStatus(rb.name + " added to " + dayLabel(pc.date));
           return;
@@ -4184,7 +4189,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function addToCheckSheet(kind, id, opt){
     opt = opt || {};
     let name, amount, due, occ = "", full = 0;
-    if (kind === "rec"){ const r = recById(id); if (!r) return; const o = opt.occ || openOcc(r); occ = opt.occ || ""; name = r.name; full = r.amount; amount = recLeft(r, o) || r.amount; due = noDay(r) ? "" : o; }
+    if (kind === "rec"){ const r = recById(id); if (!r) return; const o = opt.occ || openOcc(r); occ = opt.occ || ""; name = r.name; full = r.amount; amount = recGap(r, o) || r.amount; due = noDay(r) ? "" : o; }
     else { const it = state.payments.find(i => i.id === id); if (!it) return; name = it.name; amount = it.amount; due = it.due || ""; }
     // the check you're living on now (the last one before today) plus every check still to come
     const t = iso(today()), fut = railList().filter(p => p.date >= t), last = railList().filter(p => p.date < t).pop();
@@ -4249,7 +4254,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
           el.classList.toggle("bad", !!dup || after < -0.004 || lateOf(p));
         }
         const d = cents(amount - tot), sm = $("#splitSum");
-        sm.textContent = Math.abs(d) < 0.005 ? "Adds up to " + money(amount) + "." : d > 0 ? money(d) + " isn't on a check yet. You can add it later." : money(-d) + " more than the bill.";
+        sm.textContent = Math.abs(d) < 0.005 ? "Adds up to " + money(amount) + "." : d > 0 ? (kind === "rec" && recById(id).freq === "weekly" ? money(d) + " less than usual this week." : money(d) + " isn't on a check yet. You can add it later.") : money(-d) + " more than the bill.";
         sm.classList.toggle("ok", Math.abs(d) < 0.005);
       },
       onSave: fd => {
@@ -4760,9 +4765,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         if (!it.debtX) vaultSave(it, fd, Math.abs(it.amount - was) > 0.004);
         // a smaller amount on a bill: ask whether the rest goes on another check or you'll just spend less
         const lr = it.recId && recById(it.recId);
-        if (lr && !it.whole && it.amount < was - 0.004 && (!fd.get("move") || fd.get("move") === pcId)){
-          const left = recLeft(lr, it.recFor);
-          if (left > 0.004){ setTimeout(() => spendLessSheet(lr, it.recFor, it.amount, left, pcId), 0); }
+        if (lr && !it.whole && it.amount < was - 0.004 && fd.get("move") !== "__none"){
+          const left = recGap(lr, it.recFor), on = fd.get("move") || pcId;
+          if (left > 0.004){ setTimeout(() => spendLessSheet(lr, it.recFor, it.amount, left, on), 0); }
         }
         it.cat = catFrom(fd, it.cat);
         it.due = String(fd.get("due") || "");
@@ -4930,7 +4935,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const snap = JSON.parse(JSON.stringify(it)), items = pc.items.slice(), left = vLeft(it), sp = vSpent(it);
     if (mode === "keep"){ it.vault.to = ""; closeSheet(); commit(); setStatus("Kept " + money(left) + " in the envelope"); return; }
     if (typeof it.vault.plan !== "number") it.vault.plan = +it.amount || 0;
-    it.amount = sp; it.paid = true; it.paidOn = iso(today());
+    it.amount = sp; it.paid = true; it.paidOn = iso(today()); if (it.recId) it.whole = true;
     if (mode === "savings" && left > 0.004) pc.items.push({id: uid(), name: "Savings", amount: left, paid: false, due: "", cat: "savings"});
     closeSheet(); commit();
     toast(left > 0.004 ? (mode === "savings" ? money(left) + " moved to Savings" : money(left) + " back to Extra") : it.name + " is all spent", () => {
@@ -5437,7 +5442,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     let added = null;
     if (kind === "rec"){
       const r = recById(id); if (!r) return null; const o = occ || openOcc(r);
-      const amount = amt != null ? amt : (recLeft(r, o) || r.amount);
+      const amount = amt != null ? amt : (recGap(r, o) || r.amount);
       added = {id: uid(), name: r.name, amount, paid: false, due: noDay(r) ? "" : o, recId: r.id, recFor: o, cat: r.cat || ""};
       to.items.push(added);
     } else {
@@ -5482,7 +5487,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       const r = recById(id); if (!r) return null; const o = openOcc(r), ls = linkedAll(r, o).filter(l => !l.it.paid); if (!ls.length) return null;
       return {name: r.name, amount: sum(ls.map(l => l.it)), cat: r.cat || "", due: noDay(r) ? "" : o, occ: o, move: true, from: ls.map(l => l.pc)};
     }
-    if (kind === "rec"){ const r = recById(id); if (!r) return null; const o = openOcc(r); return {name: r.name, amount: recLeft(r, o) || r.amount, cat: r.cat || "", due: noDay(r) ? "" : o, occ: o}; }
+    if (kind === "rec"){ const r = recById(id); if (!r) return null; const o = openOcc(r); return {name: r.name, amount: recGap(r, o) || r.amount, cat: r.cat || "", due: noDay(r) ? "" : o, occ: o}; }
     const it = state.payments.find(i => i.id === id); if (!it) return null;
     return {name: it.name, amount: it.amount, cat: it.cat || "", due: it.due || "", occ: ""};
   }
