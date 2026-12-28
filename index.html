@@ -485,12 +485,14 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pc-addx svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .pc-xline{margin-left:4px}
 .pc-carry + .pc-xline{margin-top:4px}
-.pc-xwrap{margin:2px 0 0}
+/* the extras never make the card wider: as wide as the card, whatever is in them */
+.pc-xwrap{margin:2px 0 0;width:0;min-width:100%}
 .pc-xhead{display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .pc-xhead .xar{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
 .pc-xwrap.open .xar{transform:rotate(180deg)}
-.pc-xlist{display:none;margin:8px 0 2px}
+.pc-xwrap .pc-xlist{display:none;margin:8px 0 2px}
 .pc-xwrap.open .pc-xlist{display:block}
+.pc-xwrap .pc-xlist .n b{white-space:normal;overflow-wrap:anywhere}
 .pc-xlist .a.out{color:var(--red-ink, #c62828)}
 .ex-list{list-style:none;margin:0 0 10px;padding:0 14px;background:var(--soft);border-radius:16px}
 .ex-list li{border-top:1px solid var(--line)}
