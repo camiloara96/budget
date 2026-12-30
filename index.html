@@ -769,7 +769,10 @@ body[data-tab="home"] #paneHome, body[data-tab="pay"] #panePay, body[data-tab="e
 .bd-dragging #pcItems{overflow-x:hidden;overflow-x:clip}
 .pc-slidebox{overflow-x:hidden;overflow-x:clip;margin:0 -20px;padding:0 20px}
 .pc-slide{position:relative;will-change:transform}
-.pc-ghost{position:absolute;top:0;width:100%;pointer-events:none}
+/* the lists waiting on each side are only as tall as the one on screen, so a longer one doesn't leave
+   empty space under it. While you swipe they show in full. */
+.pc-ghost{position:absolute;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.pc-slide.moving .pc-ghost{height:auto;overflow:visible}
 .pc-ghost.l{right:calc(100% + 24px)}
 .pc-ghost.r{left:calc(100% + 24px)}   /* the sliding list never sticks out past the screen */
 #pcItems.bd-out-l > *{animation:bdOutL .2s ease-in both}
@@ -4019,7 +4022,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     }
     function finish(rail, sl, dir){
       const cards = [...rail.children], n = cards[g.k + dir];
-      sl.style.transform = ""; rail.style.scrollSnapType = "";
+      sl.style.transform = ""; sl.classList.remove("moving"); rail.style.scrollSnapType = "";
       if (dir && n){
         selPc = n.dataset.pc; finView = selPc === "done" ? stackView() : null;
         const items = $("#pcItems"); if (items) items.innerHTML = itemsFor(selPc);
@@ -4049,6 +4052,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         const c0 = g.cards[g.k], nb = g.cards[g.k + 1] || g.cards[g.k - 1];
         g.lock = 1; g.rail = rail; g.sl = sl; g.base = c0.offsetLeft - g.pad; g.pitch = nb ? Math.abs(nb.offsetLeft - c0.offsetLeft) : rail.clientWidth; g.lw = sl.offsetWidth;
         g.x0 = tt.clientX; railHold = Date.now() + 100000; rail.style.scrollSnapType = "none";
+        sl.classList.add("moving");
         if (swOpenEl) swClose(swOpenEl);
       }
       e.preventDefault();
