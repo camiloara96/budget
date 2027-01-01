@@ -1212,6 +1212,7 @@ button.hm:active{transform:scale(.985)}
 .item.rec.bm-row{flex-wrap:nowrap;gap:8px}
 .bm-row .item-main{padding:11px 0;gap:10px}
 .bm-n{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;font-weight:600}
+.bm-row.is-off .item-main,.bm-row.is-off .bm-a{opacity:.55}
 .bm-chip{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .bm-chip.bad{background:rgba(255,69,58,.16);color:var(--bad)}
 .bm-chip.late{background:var(--late-bg);color:var(--late-ink)}
@@ -1931,6 +1932,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         anchor: isoOr(r.anchor), since: isoOr(r.since), paidThrough: isoOr(r.paidThrough),
         auto: !!r.auto, autoWeek: AUTO_WEEKS.includes(r.autoWeek) ? r.autoWeek : "",
         skip: arr(r.skip).filter(x => typeof x === "string" && isoRe.test(x)).slice(-60), cat: cat(r.cat)};
+      const off = arr(r.off).filter(x => typeof x === "string" && isoRe.test(x)).slice(-60); if (off.length) o.off = off;   // due dates you chose to skip
       if (!r.freq){ // older format: monthly bills tracked by month ("2026-10")
         const dm = monRe.test(r.doneFor || "") ? r.doneFor : "";
         o.since = dm ? dm + "-01" : month1;
@@ -2329,10 +2331,18 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     if (r.freq === "yearly") return yearlyDate(r, parseISO(o).getFullYear() - 1);
     return addDays(o, -(STEP[r.freq] || 7));
   }
-  // the next due date that isn't marked paid yet
+  // a due date you said to skip: nothing to pay or plan for it. Putting the bill back on a check for that date undoes it.
+  // It's kept apart from "paid" on purpose: a skipped debt payment must not lower what you owe.
+  const isOff = (r, o) => !!(r.off && r.off.includes(o)) && !linkedAll(r, o).length;
+  function setOff(r, o){ r.off = r.off || []; if (!r.off.includes(o)) r.off.push(o); if (r.auto && !r.skip.includes(o)) r.skip.push(o); }
+  // the last due date you skipped, up to the one it's working toward now ("" when it was paid after that)
+  function lastOff(r){ const c = curOcc(r), k = (r.off || []).filter(o => o <= c && isOff(r, o)).sort().pop() || ""; return k && k >= (r.paidThrough || "") ? k : ""; }
+  // the next due date that isn't marked paid (or skipped) yet
   function openOcc(r){
     const start = r.paidThrough && r.paidThrough >= r.since ? addDays(r.paidThrough, 1) : r.since;
-    return occOnOrAfter(r, start);
+    let o = occOnOrAfter(r, start);
+    for (let k = 0; k < 60 && isOff(r, o); k++) o = nextOcc(r, o);
+    return o;
   }
   // the due date the bill is working toward right now: today or the next one after it.
   // Once a due date passes, the bill moves on to the next one and shows as unpaid until that one is paid.
@@ -2343,13 +2353,14 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const ti = iso(t);
     return occOnOrAfter(r, ti < r.since ? r.since : ti);
   }
-  function isPaidNow(r){ return !!(r.paidThrough && r.paidThrough >= curOcc(r)); }
+  function isPaidNow(r){ const c = curOcc(r); return isOff(r, c) || !!(r.paidThrough && r.paidThrough >= c); }   // nothing left to do for it right now: paid, or skipped
   // a monthly bill whose due date this month is paid reads as paid for the month, until the next due date
   // gets close (the warning window in Settings > Bills): then it shows up again to go on a check
-  const paidThisMonth = r => r.freq === "monthly" && !!r.paidThrough && r.paidThrough.slice(0, 7) === iso(today()).slice(0, 7);
+  const paidThisMonth = r => r.freq === "monthly" && (r.paidThrough > lastOff(r) ? r.paidThrough : lastOff(r)).slice(0, 7) === iso(today()).slice(0, 7);
   const restMonth = r => !isPaidNow(r) && paidThisMonth(r) && daysUntil(openOcc(r)) > warnDays();
   const recCovered = r => recLeftNow(r) <= 0.004 || restMonth(r);
   function paidLabel(r){
+    const sk = lastOff(r); if (sk) return "Skipped " + (r.freq === "monthly" ? monthName(sk) : r.freq === "yearly" ? sk.slice(0, 4) : dayLabel(sk));
     const k = r.paidThrough; if (!k) return "Paid";
     if (r.freq === "monthly") return "Paid for " + monthName(k);
     if (r.freq === "yearly") return "Paid for " + k.slice(0, 4);
@@ -2470,7 +2481,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   function lastInMonth(p){ const d = snapPay(p.date); return nextPayday(d).slice(0, 7) !== d.slice(0, 7); }
   function weekOk(p, w){ return w === "last" ? lastInMonth(p) : payIndex(p) === Number(w); }
   function placeOcc(r, o, p, tent){
-    if (o < r.since || (r.paidThrough && o <= r.paidThrough) || r.skip.includes(o) || linkedAll(r, o).length) return false;
+    if (o < r.since || (r.paidThrough && o <= r.paidThrough) || r.skip.includes(o) || (r.off && r.off.includes(o)) || linkedAll(r, o).length) return false;
     const nm = r.name.trim().toLowerCase();
     const ex = p.items.find(i => !i.recId && i.name.trim().toLowerCase() === nm);
     if (ex){ ex.recId = r.id; ex.recFor = o; if (!ex.cat) ex.cat = r.cat || ""; return true; }
@@ -3020,7 +3031,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     if (r && r.paidThrough && r.paidThrough > d.asOf){
       const from = addDays(d.asOf, 1);
       let o = occOnOrAfter(r, from > r.since ? from : r.since), g = 0;
-      while (o <= r.paidThrough && g++ < 600){ if (!hit.has(o)) paid += r.amount; o = nextOcc(r, o); }
+      while (o <= r.paidThrough && g++ < 600){ if (!hit.has(o) && !isOff(r, o)) paid += r.amount; o = nextOcc(r, o); }
     }
     return Math.max(0, Math.round((d.balance - paid) * 100) / 100);
   }
@@ -4176,6 +4187,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     if (ls.length && !paid && ls.length === 1 && ls[0].pc.date === o) sub = "On the" + onChecks.slice(7);
     else if (ls.length) sub += (paid && nd ? ". Next one is" : ",") + onChecks;
     if (!paid && ls.some(l => l.it.tent)) sub += ", waiting for you to confirm";
+    if (!paid && lastOff(r) && !paidThisMonth(r)) sub = paidLabel(r) + ". " + sub[0].toUpperCase() + sub.slice(1);
     if (part) sub += ", " + money(left) + " left to put on a check";
     const showAdd = !paid && (!ls.length || part);
     return '<li class="item rec' + (paid ? " is-paid" : "") + '" data-ro-id="' + r.id + '">' +
@@ -4194,8 +4206,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   // pick which check an expense goes on; each one shows what would be left after adding it
   function addToCheckSheet(kind, id, opt){
     opt = opt || {};
+    const mv = opt.mv || null;   // a row already on a check: it moves as it is, once you pick
     let name, amount, due, occ = "", full = 0;
-    if (kind === "rec"){ const r = recById(id); if (!r) return; const o = opt.occ || openOcc(r); occ = opt.occ || ""; name = r.name; full = r.amount; amount = recGap(r, o) || r.amount; due = noDay(r) ? "" : o; }
+    if (kind === "rec"){ const r = recById(id); if (!r) return; const o = opt.occ || openOcc(r); occ = opt.occ || ""; name = r.name; full = r.amount; amount = mv ? mv.amount : recGap(r, o) || r.amount; due = noDay(r) || (mv && r.freq === "weekly") ? "" : o; }   // gas or groceries moved to a later check aren't "late"
     else { const it = state.payments.find(i => i.id === id); if (!it) return; name = it.name; amount = it.amount; due = it.due || ""; }
     // the check you're living on now (the last one before today) plus every check still to come
     const t = iso(today()), fut = railList().filter(p => p.date >= t), last = railList().filter(p => p.date < t).pop();
@@ -4205,7 +4218,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       const after = pcFunds(p) - sum(realItems(p)) - amount;
       // this check comes after the bill is due: paying from it would be late
       const late = !!due && p.date > due, lateDays = late ? Math.round((Date.parse(p.date) - Date.parse(due)) / 864e5) : 0;
-      return '<button type="button"' + (late ? ' class="late"' : "") + ' data-act="addPick" data-kind="' + kind + '" data-id="' + id + '" data-pc="' + p.id + '"' + (occ ? ' data-occ="' + occ + '"' : "") + '>' +
+      return '<button type="button"' + (late ? ' class="late"' : "") + (mv ? ' data-act="mvPick" data-from="' + opt.not + '" data-id="' + mv.id : ' data-act="addPick" data-kind="' + kind + '" data-id="' + id) + '" data-pc="' + p.id + '"' + (occ ? ' data-occ="' + occ + '"' : "") + '>' +
         '<span><span class="s-name">' + dayLabel(p.date) + (p.id === sug ? '<span class="pill">Suggested</span>' : "") + (late ? '<span class="pill late">Past due</span>' : "") + '</span>' +
         '<span class="s-sub">' + (late ? lateDays + ' day' + (lateDays === 1 ? "" : "s") + ' after it\'s due, ' : "") + (p === last ? (late ? "current check, " : "Current check, ") : "") +
         p.items.length + ' item' + (p.items.length === 1 ? "" : "s") + ' planned</span></span>' +
@@ -4213,7 +4226,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     }).join("");
     const no = opt.not && findPc(opt.not);
     // Split payment: pay it from 2 to 4 checks, each with its own amount
-    const maxParts = Math.min(4, list.length), canSplit = maxParts >= 2;
+    const maxParts = Math.min(4, list.length), canSplit = maxParts >= 2 && !mv;
     const lateOf = p => !!due && p.date > due;
     const pcOpts = cur => list.map(p => '<option value="' + p.id + '"' + (p.id === cur ? " selected" : "") + '>' + dayLabel(p.date) +
       (p === last ? " (current)" : "") + (lateOf(p) ? " (past due)" : "") + '</option>').join("");
@@ -4231,10 +4244,13 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       '<p class="split-left" id="splitLeft' + k + '"></p></div>';
     let shownN = 0;
     openSheet({
-      title: no ? "Pick a check for " + name : "Add to a check", noSave: true, saveText: "Split it", cancelText: no ? "Later" : "",
-      body: '<p class="hint" style="margin:-8px 0 14px">' + esc(name) + ", " + (full && amount < full ? money(amount) + " left of " + money(full) : money(amount)) + (due ? ", due " + dayLabel(due) : "") + '</p>' +
-        (no ? '<p class="hint" style="margin:-6px 0 14px">Taken off the ' + dayLabel(no.date) + ' check. Pick another one, or choose Later and it stays on your bills to plan.</p>' : "") +
-        (kind === "rec" && full && amount < full - 0.004 ? '<div class="spend-less"><button type="button" class="ghost" data-act="spendLess" data-id="' + id + '" data-occ="' + (opt.occ || openOcc(recById(id))) + '">' +
+      title: no ? "Pick a check for " + name : "Add to a check", noSave: true, saveText: "Split it", cancelText: no && !mv ? "Later" : "",
+      body: '<p class="hint" style="margin:-8px 0 14px">' + esc(name) + ", " + (!mv && full && amount < full ? money(amount) + " left of " + money(full) : money(amount)) + (due ? ", due " + dayLabel(due) : "") + '</p>' +
+        (mv ? '<p class="hint" style="margin:-6px 0 14px">It stays on the ' + dayLabel(no.date) + ' check until you pick another one.</p>' :
+         no ? '<p class="hint" style="margin:-6px 0 14px">Taken off the ' + dayLabel(no.date) + ' check. Pick another one, or choose Later and it stays on your bills to plan.</p>' : "") +
+        (kind === "rec" && !mv && !linkedAll(recById(id), opt.occ || openOcc(recById(id))).length ? '<div class="spend-less"><button type="button" class="ghost" data-act="skipBill" data-id="' + id + '" data-occ="' + (opt.occ || openOcc(recById(id))) + '">' +
+          'Skip it this time<small>Nothing goes on a check, and it comes back next time at ' + money(full) + '.</small></button></div>' :
+         kind === "rec" && !mv && full && amount < full - 0.004 ? '<div class="spend-less"><button type="button" class="ghost" data-act="spendLess" data-id="' + id + '" data-occ="' + (opt.occ || openOcc(recById(id))) + '">' +
           'Just spend less this time<small>Leave it at ' + money(full - amount) + ' and don\u2019t add the other ' + money(amount) + '.</small></button></div>' : "") +
         (canSplit ? '<div class="card-box">' + swRow("split", "Split payment", "Pay it from more than one check", false) +
           '<div class="split-box" id="splitBox" hidden>' +
@@ -4315,6 +4331,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       const open = openOcc(r);
       let o = open < t ? open : occOnOrAfter(r, r.since && r.since > t ? r.since : t), guard = 0;
       while (o <= last && guard++ < 60){
+        if (isOff(r, o)){ o = nextOcc(r, o); continue; }
         const ls = linkedAll(r, o), paid = !!(r.paidThrough && r.paidThrough >= o) || (ls.length > 0 && ls.every(l => l.it.paid));
         if (o >= t || !paid) out.push({kind: "rec", r, o, name: r.name, amount: r.amount, due: noDay(r) ? "" : o, status: paid ? "paid" : ls.length ? "check" : "todo"});
         o = nextOcc(r, o);
@@ -4331,6 +4348,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     for (const r of state.recurring){
       if (r.freq === "weekly" && groupOff(r)) continue;
       for (const o of occsInMonth(r, ym)){
+        if (isOff(r, o)) continue;
         const ls = linkedAll(r, o), paid = !!(r.paidThrough && r.paidThrough >= o) || (ls.length > 0 && ls.every(l => l.it.paid));
         const pl = paid ? ls.filter(l => l.it.paid) : [], amt = pl.length ? r2(pl.reduce((t, l) => t + (+l.it.amount || 0), 0)) : r.amount;   // what was really paid
         out.push({kind: "rec", r, o, name: r.name, amount: amt, due: noDay(r) ? "" : o, status: paid ? "paid" : ls.length ? "check" : "todo"});
@@ -4491,7 +4509,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     return out;
   }
   function occInfo(r, o){
-    const ls = linkedAll(r, o), paid = !!(r.paidThrough && r.paidThrough >= o);
+    const ls = linkedAll(r, o);
+    if (isOff(r, o)) return {r, o, ls, off: true, paid: false, left: 0, late: false, overdue: false};
+    const paid = !!(r.paidThrough && r.paidThrough >= o);
     const left = ls.length ? recLeft(r, o) : r.amount;
     return {r, o, ls, paid, left, late: !paid && ls.some(l => !l.it.paid && l.pc.date > o), overdue: !paid && o < iso(today())};
   }
@@ -4508,18 +4528,19 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     let sub, tag = "";
     const paidDay = paidLs.map(l => l.it.paidOn).filter(Boolean).sort().pop();
     if (x.paid) sub = paidDay ? "Paid " + dayLabel(paidDay) + " · " + onChecks(paidLs) : paidLs.length ? "Paid on " + onChecks(paidLs) : "Marked paid";
+    else if (x.off) sub = due + " · skipped this time";
     else if (!x.ls.length) sub = due + " · not on a check yet";
     else if (x.left > 0.004) sub = due + " · " + money(r2(r.amount - x.left)) + " on " + onChecks(x.ls) + ", " + money(x.left) + " to go";
     else sub = due + " · on " + onChecks(x.ls);
     if (!x.paid) tag = x.overdue ? chip("Overdue", "bad") : x.late ? chip("Check comes late", "late") : x.ls.length && x.left <= 0.004 ? chip("Planned", "plan") : "";
     const amt = x.paid && paidLs.length ? paidLs.reduce((a, l) => a + (+l.it.amount || 0), 0) : r.amount;
-    const add = !x.paid && x.left > 0.004 ? '<button class="addchk" data-act="' + (x.o === openOcc(r) ? "addTo" : "addOcc") + '" data-kind="rec" data-id="' + r.id + '" data-occ="' + x.o + '" aria-label="Add ' + esc(r.name) + ' to a check">' + PLUS + 'Add</button>' : "";
+    const add = !x.paid && (x.left > 0.004 || x.off) ? '<button class="addchk" data-act="' + (x.o === openOcc(r) ? "addTo" : "addOcc") + '" data-kind="rec" data-id="' + r.id + '" data-occ="' + x.o + '" aria-label="Add ' + esc(r.name) + ' to a check">' + PLUS + 'Add</button>' : "";
     // on a computer the same facts sit in columns
     const on = x.paid && paidLs.length ? paidLs : x.ls;
     const cells = !dk.on ? "" : '<span class="tc tc-d' + (x.overdue ? " bad" : "") + '">' + (noDay(r) ? "No day" : dayLabel(x.o)) + '</span>' +
       (add ? "" : '<span class="tc tc-c">' + (on.length ? dayLabel(on[0].pc.date) + (on.length > 1 ? " +" + (on.length - 1) : "") : "") + '</span>') +
-      '<span class="tc tc-s">' + (x.paid ? (paidDay ? "Paid " + dayLabel(paidDay) : "Paid") : tag || (x.ls.length ? money(x.left) + " to go" : "Not on a check")) + '</span>';
-    return '<li class="item rec bm-row' + (x.paid ? " is-paid" : "") + '" data-ro-id="' + r.id + '" data-occ="' + x.o + '">' +
+      '<span class="tc tc-s">' + (x.off ? "Skipped" : x.paid ? (paidDay ? "Paid " + dayLabel(paidDay) : "Paid") : tag || (x.ls.length ? money(x.left) + " to go" : "Not on a check")) + '</span>';
+    return '<li class="item rec bm-row' + (x.paid ? " is-paid" : x.off ? " is-off" : "") + '" data-ro-id="' + r.id + '" data-occ="' + x.o + '">' +
       '<button class="item-main" data-act="editRec" data-id="' + r.id + '">' + catIcon(r.cat, "sm") + '<span class="item-name"><span class="bm-n">' + esc(r.name) + tag + '</span>' +
       '<span class="due' + (x.overdue ? " bad" : "") + '">' + sub + '</span></span></button>' + cells + add +
       '<span class="num bm-a">' + money(amt) + '</span>' +
@@ -4528,7 +4549,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   }
   function billsByMonth(addLi){
     addLi = addLi || "";
-    const cur = ymOf(iso(today())), nxt = ymAdd(cur, 1), ym = billMonth || cur, list = billsInMonth(ym);
+    const cur = ymOf(iso(today())), nxt = ymAdd(cur, 1), ym = billMonth || cur, all = billsInMonth(ym), list = all.filter(x => !x.off), offs = all.filter(x => x.off);
     const todo = list.filter(x => !x.paid), done = list.filter(x => x.paid);
     const paidAmt = done.reduce((a, x) => { const pl = x.ls.filter(l => l.it.paid); return a + (pl.length ? pl.reduce((b, l) => b + (+l.it.amount || 0), 0) : x.r.amount); }, 0);
     const toPay = todo.reduce((a, x) => a + x.r.amount, 0), n = list.length;
@@ -4537,7 +4558,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     let h = '<div class="bm-tabs" role="tablist" aria-label="Month">' + tab(cur) + tab(nxt) + (ym !== cur && ym !== nxt ? tab(ym, true) : "") +
       '<button type="button" class="bm-more" data-act="billMonths" aria-label="Pick another month">' + CAL_SVG + '</button></div>';
     const notOn = todo.filter(x => x.left > 0.004).length, od = todo.filter(x => x.overdue).length, late = todo.filter(x => x.late).length;
-    const line = !n ? "No bills due in " + ymName(ym) : !todo.length ? "Every bill is paid" :
+    const line = !n ? (offs.length ? "Nothing left to pay in " : "No bills due in ") + ymName(ym) : !todo.length ? "Every bill is paid" :
       [od ? od + " overdue" : "", notOn ? notOn + " not on a check yet" : "All " + (todo.length === 1 ? "of it is" : todo.length + " are") + " on a check", late ? late + " on a check that comes late" : ""].filter(Boolean).join(" · ");
     h += '<section class="bm-sum" aria-label="' + ymName(ym) + ' bills"><span class="bm-ring">' + ringSvg(n ? done.length / n * 100 : 0, "var(--good)", 72, 9, done.length + " of " + n + " paid") +
       '<b aria-hidden="true">' + done.length + '/' + n + '</b></span><span class="bm-tx"><b class="num">' + money(paidAmt) + ' paid</b>' +
@@ -4545,8 +4566,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     h += '<div class="bm-h" id="xs-todo"><h3>Still to pay <small>· ' + todo.length + '</small></h3>' + (todo.length ? '<span class="num">' + money(toPay) + '</span>' : "") + '</div>';
     // the row to add a monthly bill goes at the bottom of the last list
     const hd = dk.on ? '<li class="bm-hd" aria-hidden="true"><span>Bill</span><span>Due</span><span>Paycheck</span><span>Status</span><span>Amount</span><span></span></li>' : "";
-    h += todo.length ? '<ul class="items bm-list">' + hd + todo.map(x => bmRow(x, ym)).join("") + (done.length ? '' : addLi) + '</ul>'
-      : '<ul class="items bm-list"><li class="bm-none">Nothing left to pay in ' + ymName(ym) + '.</li>' + (done.length ? '' : addLi) + '</ul>';
+    const more = offs.length || done.length;
+    h += todo.length ? '<ul class="items bm-list">' + hd + todo.map(x => bmRow(x, ym)).join("") + (more ? '' : addLi) + '</ul>'
+      : '<ul class="items bm-list"><li class="bm-none">Nothing left to pay in ' + ymName(ym) + '.</li>' + (more ? '' : addLi) + '</ul>';
+    if (offs.length) h += '<div class="bm-h"><h3>Skipped <small>· ' + offs.length + '</small></h3></div><ul class="items bm-list">' + hd + offs.map(x => bmRow(x, ym)).join("") + (done.length ? '' : addLi) + '</ul>';
     if (done.length) h += '<div class="bm-h" id="xs-paid"><h3>Paid <small>· ' + done.length + '</small></h3><span class="num">' + money(paidAmt) + '</span></div><ul class="items bm-list">' + hd + done.map(x => bmRow(x, ym)).join("") + addLi + '</ul>';
     return h;
   }
@@ -4694,6 +4717,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   $("#sheetCancel").addEventListener("click", () => { if (sheetCfg && sheetCfg.back) sheetCfg.back(); else closeSheet(); });
   $("#sheetDelete").addEventListener("click", e => {
     if (!sheetCfg || !sheetCfg.onDelete) return;
+    if (sheetCfg.askFirst && sheetCfg.askFirst()) return;
     if (!deleteArmed){ deleteArmed = true; e.currentTarget.textContent = "Tap again to delete"; return; }
     sheetCfg.onDelete(); closeSheet(); commit();
   });
@@ -4777,15 +4801,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         }
         it.cat = catFrom(fd, it.cat);
         it.due = String(fd.get("due") || "");
-        const dest = fd.get("move");
+        let dest = fd.get("move");
+        if (dest === "__none" && it.recId){ setTimeout(() => { if (!askTakeOff(pc, it)) takeOff(pc, it, false); }, 0); dest = pcId; }   // stays until you answer
         if (dest && dest !== pcId){
           pc.items = pc.items.filter(i => i !== it);
-          if (dest === "__none"){ if (it.recId) skipOcc(it); else { it.paid = false; state.payments.push(it); } }
+          if (dest === "__none"){ it.paid = false; state.payments.push(it); }
           else { const to = findPc(dest); if (to) to.items.push(it); }
         }
         if (dest !== "__none") partSave(it, fd, findPc(dest) || pc);
         setTimeout(() => maybeClose(pc), 0);
       },
+      askFirst: () => askTakeOff(pc, it),
       onDelete: () => { skipOcc(it); envRestore(it); pc.items = pc.items.filter(i => i.id !== id); setTimeout(() => maybeClose(pc), 0); }
     });
     sheetCfg.onInput(); pfWire();
@@ -4960,6 +4986,48 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
         '</div>'
     });
   }
+  // A bill that comes back has to go somewhere when you delete it from a check, or it turns into an unpaid one.
+  // Returns true when it asked; the row stays on the check until you answer.
+  // One-time items, paid ones, and anything still fully covered by another check are just deleted.
+  function askTakeOff(pc, it){
+    const r = pc && it && it.recId && recById(it.recId);
+    if (!r || readOnly || !it.recFor || (r.freq !== "monthly" && groupOff(r)) || (r.paidThrough && r.paidThrough >= it.recFor)) return false;
+    const os = occsOf(it), o = os[0], rest = linkedAll(r, o).filter(l => l.it !== it), kept = r2(rest.reduce((a, l) => a + (+l.it.amount || 0), 0));
+    const gap = r2(r.amount - kept); if (rest.length && (gap <= 0.004 || rest.some(l => l.it.whole))) return false;
+    let nx = nextOcc(r, os[os.length - 1]); for (let k = 0; k < 60 && isOff(r, nx); k++) nx = nextOcc(r, nx);
+    const nm = esc(r.name), d = ' data-pc="' + pc.id + '" data-id="' + it.id + '"';
+    openSheet({
+      title: rest.length ? "What about the other " + money(gap) + "?" : "What happened with " + r.name + "?", noSave: true, cancelText: "Keep it",
+      body: '<p class="hint" style="margin:-8px 0 14px">' + nm + ", " + money(it.amount) + " on the " + dayLabel(pc.date) + " check" + (noDay(r) || o === pc.date ? "" : ", due " + dayLabel(o)) + '.' +
+          (rest.length ? " " + money(kept) + " of it is on " + onChecks(rest) + "." : "") + '</p>' +
+        '<div class="spend-less">' +
+          '<button type="button" class="primary" data-act="offSkip"' + d + '>' + (rest.length ? "Just spend less this time<small>" + nm + " stays at " + money(kept) + " this time, and " + money(r.amount) + " next time."
+            : "Skip it this time<small>Nothing goes on a check. " + nm + " comes back " + (noDay(r) ? "in " + monthName(nx) : dayLabel(nx)) + " at " + money(r.amount) + ".") + '</small></button>' +
+          '<button type="button" class="ghost" data-act="offMove"' + d + '>Put it on another check<small>Pick the check next.</small></button>' +
+          (r.freq === "weekly" ? "" : '<button type="button" class="ghost" data-act="offLater"' + d + '>Decide later<small>It comes off this check and stays on your bills to plan.</small></button>') +
+        '</div>'
+    });
+    return true;
+  }
+  function takeOff(pc, it, skip){
+    const k = pc.items.indexOf(it), r = recById(it.recId); if (k < 0 || !r) return;
+    const skip0 = r.skip.slice(), off0 = (r.off || []).slice(), pt0 = r.paidThrough, whole = [], w = envRestore(it);
+    skipOcc(it); pc.items.splice(k, 1);
+    let msg = "Took " + it.name + " off the check";
+    if (skip){
+      msg = "Skipped " + it.name + " this time";
+      for (const o of occsOf(it)){
+        const ls = linkedAll(r, o); if (!ls.length){ setOff(r, o); continue; }
+        ls.forEach(l => { if (!l.it.whole){ l.it.whole = true; whole.push(l.it); } });
+        if (ls.every(l => l.it.paid)) syncRec(ls[0].it);
+        msg = "Okay, less for " + it.name + " this time";
+      }
+    }
+    closeSheet(); commit();
+    toast(msg, () => { if (!pc.items.includes(it)) pc.items.splice(Math.min(k, pc.items.length), 0, it);
+      r.skip = skip0; if (off0.length) r.off = off0; else delete r.off; r.paidThrough = pt0; whole.forEach(x => { delete x.whole; }); if (w) w.done = true; });
+    setTimeout(() => maybeClose(pc), 0);
+  }
   function editRec(id){
     const r = recById(id); if (!r) return;
     const o = openOcc(r);
@@ -5039,7 +5107,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     const map = s => s ? nearestOcc(r, s) : s;
     for (const p of state.paychecks) for (const it of p.items) if (it.recId === r.id){ it.recFor = map(it.recFor); if (it.also) it.also = it.also.map(map); if (it.due) it.due = noDay(r) ? "" : it.recFor; }
     r.paidThrough = map(r.paidThrough);
-    r.skip = r.skip.map(map);
+    r.skip = r.skip.map(map); if (r.off) r.off = r.off.map(map);
   }
   function editPay(id){
     const it = state.payments.find(i => i.id === id); if (!it) return;
@@ -7047,6 +7115,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
   // slide it all the way out, fold the space shut, then erase it
   function swGo(el){
     const t = swTarget(el); if (!t){ swClose(el); return; }
+    if (t.kind === "item"){ const p = findPc(t.pc); if (p && askTakeOff(p, p.items.find(i => i.id === t.id))){ swClose(el); return; } }
     if (swOpenEl === el) swOpenEl = null;
     swPaint(el, -(el.offsetWidth + SW_GAP), true);
     setTimeout(() => {
@@ -7257,6 +7326,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     if (act === "toggle"){ const pc = findPc(pcId); const it = pc && pc.items.find(i => i.id === id); if (it && !it.carryTo){ it.paid = !it.paid; if (it.paid) it.paidOn = iso(today()); else delete it.paidOn; syncRec(it); commit(); if (it.paid) maybeClose(pc); } }
     else if (act === "recToggle"){
       const r = recById(id); if (!r) return;
+      const sk = lastOff(r);
+      if (sk && (isPaidNow(r) || restMonth(r))){ r.off = r.off.filter(x => x !== sk); commit(); setStatus(r.name + " isn't skipped anymore"); return; }
       if (isPaidNow(r) || restMonth(r)){
         const k = r.paidThrough;
         linkedAll(r, k).forEach(l => { l.it.paid = false; });
@@ -7356,6 +7427,25 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
       linkedAll(r, o).forEach(l => { l.it.whole = true; });
       closeSheet(); commit(); setStatus("Okay, less for " + r.name + " this time");
     }
+    else if (act === "offSkip" || act === "offLater" || act === "offMove"){
+      const pc = findPc(pcId), it = pc && pc.items.find(i => i.id === id); if (!it){ closeSheet(); return; }
+      if (act === "offMove") addToCheckSheet("rec", it.recId, {occ: it.recFor, not: pc.id, mv: it});
+      else takeOff(pc, it, act === "offSkip");
+    }
+    else if (act === "mvPick"){   // the same row, moved as it is
+      const from = findPc(b.dataset.from), to = findPc(pcId), it = from && from.items.find(i => i.id === id); if (!it || !to){ closeSheet(); return; }
+      const k = from.items.indexOf(it), tent = it.tent;
+      from.items.splice(k, 1); delete it.tent; to.items.push(it); justIn = {id: it.id, at: Date.now()};
+      closeSheet(); commit();
+      toast("Moved " + it.name + " to " + dayLabel(to.date), () => { to.items = to.items.filter(i => i !== it); if (tent) it.tent = tent; from.items.splice(Math.min(k, from.items.length), 0, it); });
+      setTimeout(() => maybeClose(from), 0);
+    }
+    else if (act === "skipBill"){
+      const r = recById(id), o = b.dataset.occ; if (!r || !o || readOnly) return;
+      const skip0 = r.skip.slice(), off0 = (r.off || []).slice();
+      setOff(r, o); closeSheet(); commit();
+      toast("Skipped " + r.name + " this time", () => { r.skip = skip0; if (off0.length) r.off = off0; else delete r.off; });
+    }
     else if (act === "restOnCheck"){ const r = recById(id); if (!r) return; addToCheckSheet("rec", r.id, {occ: b.dataset.occ}); }
     else if (act === "newCatSet") newCatSheet(() => { commit(); catsSheet(); }, () => catsSheet());
     else if (act === "delCat"){
@@ -7452,22 +7542,25 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").ca
     else if (act === "billMonths") billMonthsSheet();
     else if (act === "occToggle"){
       const r = recById(id), o = b.dataset.occ; if (!r || !o) return;
-      const pt0 = r.paidThrough, snap = [], keep = l => snap.push([l.it, l.it.paid, l.it.paidOn]);
+      const pt0 = r.paidThrough, off0 = r.off ? r.off.slice() : null, snap = [], keep = l => snap.push([l.it, l.it.paid, l.it.paidOn]);
       let msg;
-      if (r.paidThrough && r.paidThrough >= o){
+      if (isOff(r, o)){   // it was skipped, and now it's paid after all
+        r.off = r.off.filter(x => x !== o); if (!(pt0 >= o)) r.paidThrough = o;
+        msg = r.name + " marked paid for " + monthName(o);
+      } else if (r.paidThrough && r.paidThrough >= o){
         // not paid after all: this one, and any later ones it was counting
         for (let x = o, k = 0; x && x <= pt0 && k < 60; x = nextOcc(r, x), k++) linkedAll(r, x).forEach(l => { keep(l); l.it.paid = false; delete l.it.paidOn; });
         const pv = prevOcc(r, o); r.paidThrough = pv >= r.since ? pv : "";
         msg = r.name + " marked not paid for " + monthName(o) + (ymOf(pt0) > ymOf(o) ? " and after" : "");
       } else {
         // bills are paid in order, so any earlier unpaid ones count as paid too
-        const from = pt0 && pt0 >= r.since ? nextOcc(r, pt0) : occOnOrAfter(r, r.since);
+        const from = openOcc(r);
         for (let x = from, k = 0; x && x <= o && k < 60; x = nextOcc(r, x), k++) linkedAll(r, x).forEach(l => { keep(l); if (!l.it.paid){ l.it.paid = true; l.it.paidOn = iso(today()); } });
         r.paidThrough = o;
         msg = r.name + " marked paid for " + monthName(o) + (from < o && ymOf(from) < ymOf(o) ? " (and " + monthName(from) + ")" : "");
       }
       commit();
-      toast(msg, () => { r.paidThrough = pt0; for (const [it, p, on] of snap){ it.paid = p; if (on) it.paidOn = on; else delete it.paidOn; } });
+      toast(msg, () => { r.paidThrough = pt0; if (off0) r.off = off0; for (const [it, p, on] of snap){ it.paid = p; if (on) it.paidOn = on; else delete it.paidOn; } });
     }
     else if (act === "tentOk" || act === "tentNo"){
       const pc = findPc(pcId), it = pc && pc.items.find(i => i.id === id); if (!it || readOnly) return;
